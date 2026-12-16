@@ -1,0 +1,141 @@
+// rc is the HTTP shell for a running RangeCairn server.
+package main
+
+import (
+	"bufio"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"rangecairn/internal/api"
+	"strings"
+	"time"
+)
+
+var client = http.Client{Timeout: 35 * time.Second}
+var encoding = base64.RawURLEncoding
+var usage = errors.New("PUT key value [ttl] | GET key | DELETE key | SCAN [start [end [limit]]] | QUIT")
+
+func main() {
+	host := flag.String("url", "http://127.0.0.1:8080", "server URL")
+	flag.Parse()
+	if flag.NArg() > 0 {
+		if err := execute(*host, flag.Args()); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	fmt.Println(usage)
+	s := bufio.NewScanner(os.Stdin)
+	for {
+		fmt.Print("rc> ")
+		if !s.Scan() {
+			break
+		}
+		args := strings.Fields(s.Text())
+		if len(args) == 0 {
+			continue
+		}
+		if strings.EqualFold(args[0], "quit") {
+			return
+		}
+		if err := execute(*host, args); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+	}
+	if err := s.Err(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+	}
+}
+
+func execute(host string, args []string) error {
+	method := strings.ToUpper(args[0])
+	path := host + "/v1/"
+	var body io.Reader
+	enc := func(k string) string { return encoding.EncodeToString([]byte(k)) }
+	scan := method == "SCAN"
+	if method == "HEALTH" {
+		method = "GET"
+		path = host + "/health"
+	} else if scan {
+		if len(args) > 4 {
+			return usage
+		}
+		q := url.Values{}
+		if len(args) > 1 {
+			q.Set("start", enc(args[1]))
+		}
+		if len(args) > 2 {
+			q.Set("end", enc(args[2]))
+		}
+		if len(args) > 3 {
+			q.Set("limit", args[3])
+		}
+		path += "scan?" + q.Encode()
+		method = "GET"
+	} else {
+		if len(args) < 2 {
+			return usage
+		}
+		path += "kv/" + enc(args[1])
+		switch method {
+		case "PUT":
+			if len(args) != 3 && len(args) != 4 {
+				return usage
+			}
+			body = strings.NewReader(args[2])
+			if len(args) == 4 {
+				path += "?ttl=" + url.QueryEscape(args[3])
+			}
+		case "DELETE", "GET":
+			if len(args) != 2 {
+				return usage
+			}
+		default:
+			return usage
+		}
+	}
+	req, err := http.NewRequest(method, path, body)
+	if err != nil {
+		return err
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 400 {
+		return fmt.Errorf("%s (request %s)", res.Status, res.Header.Get("X-Request-ID"))
+	}
+	if scan {
+		var items []api.Item
+		if err = json.NewDecoder(res.Body).Decode(&items); err != nil {
+			return err
+		}
+		for _, item := range items {
+			k, err := encoding.DecodeString(item.Key)
+			if err != nil {
+				return err
+			}
+			v, err := encoding.DecodeString(item.Value)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("%q\t%q\n", k, v)
+		}
+	} else if method == "GET" {
+		if _, err = io.Copy(os.Stdout, res.Body); err != nil {
+			return err
+		}
+		fmt.Println()
+	} else {
+		fmt.Println("OK")
+	}
+	return nil
+}

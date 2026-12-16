@@ -1,0 +1,25 @@
+.PHONY: build test test-race benchmark vet up down smoke
+build:
+	go build -o bin/rangecairn ./cmd/rangecairn
+	go build -o bin/rc ./cmd/rc
+
+test:
+	go test ./...
+
+test-race:
+	go test -race ./...
+
+benchmark:
+	go test -run '^$$' -bench . -benchmem ./internal/storage
+
+vet:
+	go vet ./...
+
+up:
+	docker compose up --build -d --wait
+
+down:
+	docker compose down
+
+smoke: build
+	bash scripts/smoke.sh
