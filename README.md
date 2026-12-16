@@ -1,7 +1,99 @@
 # RangeCairn
 
-A Go key-value store with an inspectable write path.
+An ordered key-value store in Go. Follow a write from the HTTP client to
+the log, skip list and sorted files.
 
-First milestone: single-node LSM storage. Replication, sharding and a live failure lab are subsequent milestones.
+**v0.1.0 · single node** — binary keys and values, range scans, expiration,
+checksummed recovery, background compaction and a bounded block cache.
+The storage engine uses only the Go standard library. Replication, a live
+failure lab and sharding are future milestones.
 
-[Design notes](docs/DECISIONS.md)
+## Run in Ubuntu WSL2
+
+Use Go 1.26, Make and GCC. From the repository root, keep persistent
+data on the Linux filesystem so directory sync and locking work.
+
+```sh
+make build
+bin/rangecairn -data "$HOME/.local/share/rangecairn"
+```
+
+In another WSL terminal in the same repository, try a write, an ordered
+scan and a deletion. Stop the server with Ctrl+C and repeat the startup
+command to check persistence.
+
+```sh
+bin/rc PUT city Kolkata
+bin/rc PUT city:temp "short lived" 30s
+bin/rc GET city
+bin/rc SCAN city cj
+bin/rc DELETE city:temp
+bin/rc HEALTH
+```
+
+Run `bin/rc` alone for the interactive shell. It splits input on whitespace.
+Use the one-shot command for values with spaces or HTTP for arbitrary bytes.
+
+## Docker
+
+With Docker Compose v2 and access to the daemon, run the following instead
+of the native server. Use sudo for Docker commands if required by WSL.
+
+```sh
+make up
+docker compose exec db /rc PUT city Kolkata
+docker compose exec db /rc GET city
+make down
+```
+
+The named volume persists after shutdown. Set RC_PORT to override the
+loopback port. The image runs as UID 65532. The server has no authentication
+or TLS and is intended for trusted local use.
+
+## HTTP contract
+
+Keys are unpadded URL-safe Base64. The example key `city` encodes to
+`Y2l0eQ`. PUT accepts a raw body and an optional Go duration such as 5m.
+Zero or omitted TTL means no expiry. Successful mutations return 204.
+GET returns raw bytes or 404. DELETE is idempotent.
+
+```sh
+base=http://127.0.0.1:8080
+curl -i -X PUT --data-binary Kolkata "$base/v1/kv/Y2l0eQ?ttl=5m"
+curl -i "$base/v1/kv/Y2l0eQ"
+curl -sS "$base/v1/scan?start=Y2l0eQ&limit=10"
+curl -i -X DELETE "$base/v1/kv/Y2l0eQ"
+curl -sS "$base/metrics"
+```
+
+Scans include start and exclude end. Both bounds use the key encoding.
+Omit bounds for the full range. Results are a JSON array of key/value
+objects, both fields Base64 encoded. A page stops at 100 entries by
+default, at most 1,000, or 8 MiB of decoded data. To resume, append
+a zero byte to the last decoded key and re-encode it as the next start
+for keys shorter than 4 KiB. Pages have independent read views.
+
+Match the X-Request-ID header to the JSON log on stderr. GET /health
+reports storage availability. GET /metrics exposes Prometheus text
+including request counts, cumulative duration, active log bytes, flushes,
+compactions, cache and Bloom counters. Counters reset on restart.
+
+## Configuration
+
+| Server flag | Default | Effect |
+|---|---|---|
+| -listen | 127.0.0.1:8080 | HTTP bind address |
+| -data | data | Dedicated directory, one writer |
+| -mem-bytes | 4194304 | Approximate target for each of up to two lists |
+| -cache-bytes | 16777216 | Cached block payload budget, zero disables |
+| -compact-after | 4 | Number of runs that triggers a full merge |
+| -async | false | Skip sync before each acknowledgement, risking lost writes |
+| -no-bloom | false | Skip Bloom allocation and probes |
+
+## Engineering notes
+
+- [Architecture and concurrency](docs/ARCHITECTURE.md)
+- [Record layout, recovery and complexity](docs/STORAGE_ENGINE.md)
+- [Tests and known limitations](docs/TESTING.md)
+- [Measured baseline and reproduction](docs/BENCHMARKS.md)
+- [Research and decisions](docs/DECISIONS.md)
