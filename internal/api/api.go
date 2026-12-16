@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"rangecairn/internal/storage"
 	"strconv"
 	"sync/atomic"
@@ -93,7 +94,16 @@ func key(raw string) (string, error) {
 	return string(b), nil
 }
 func (s *service) handle(w http.ResponseWriter, r *http.Request) (int, []byte, error) {
-	q := r.URL.Query()
+	// URL.Query silently drops malformed parameters, including TTLs.
+	q, parseErr := url.ParseQuery(r.URL.RawQuery)
+	if parseErr != nil {
+		return 400, nil, nil
+	}
+	for _, values := range q {
+		if len(values) != 1 {
+			return 400, nil, nil
+		}
+	}
 	if r.URL.Path == "/v1/scan" {
 		start, err := key(q.Get("start"))
 		if err != nil {

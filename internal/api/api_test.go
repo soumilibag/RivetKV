@@ -7,6 +7,29 @@ import (
 	"testing"
 )
 
+func TestInvalidQuery(t *testing.T) {
+	db, err := storage.Open(storage.DefaultConfig(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	h := New(db)
+	for _, path := range []string{"/v1/kv/YQ?ttl=%zz", "/v1/kv/YQ?ttl=0&ttl=1s", "/v1/scan?start=%zz", "/v1/scan?limit=3&limit=2"} {
+		method := "PUT"
+		if strings.HasPrefix(path, "/v1/scan") {
+			method = "GET"
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		if w.Code != 400 {
+			t.Errorf("%s returned %d", path, w.Code)
+		}
+	}
+	if _, ok, err := db.Get("a"); err != nil || ok {
+		t.Fatal("unexpected mutation", err)
+	}
+}
+
 func TestHTTP(t *testing.T) {
 	db, err := storage.Open(storage.DefaultConfig(t.TempDir()))
 	if err != nil {
