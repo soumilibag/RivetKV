@@ -2,7 +2,7 @@ package api
 
 import (
 	"net/http/httptest"
-	"rangecairn/internal/storage"
+	"rivetkv/internal/storage"
 	"strings"
 	"testing"
 )
@@ -51,7 +51,7 @@ func TestHTTP(t *testing.T) {
 		{"PUT", "/v1/kv/_w", strings.Repeat("a", storage.MaxValue+1), 413, ""},
 		{"DELETE", "/v1/kv/_w", "", 204, ""},
 		{"GET", "/v1/kv/_w", "", 404, ""},
-		{"GET", "/metrics", "", 200, "rangecairn_requests_total 7"},
+		{"GET", "/metrics", "", 200, "rivetkv_requests_total 7"},
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))

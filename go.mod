@@ -1,3 +1,3 @@
-module rangecairn
+module rivetkv
 
 go 1.23

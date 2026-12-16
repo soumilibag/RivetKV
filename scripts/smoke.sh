@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 dir=$(mktemp -d)
-port=${RC_TEST_PORT:-18081}
+port=${RIVETKV_TEST_PORT:-18081}
 url=http://127.0.0.1:$port
 pid=""
 cleanup() {
@@ -10,7 +10,7 @@ cleanup() {
 }
 trap cleanup EXIT
 start() {
-  bin/rangecairn -listen "127.0.0.1:$port" -data "$dir" -mem-bytes 128 -compact-after 2 &
+  bin/rivetkv -listen "127.0.0.1:$port" -data "$dir" -mem-bytes 128 -compact-after 2 &
   pid=$!
   for _ in {1..100}; do
     kill -0 "$pid" || return 1
@@ -19,19 +19,19 @@ start() {
   done
   return 1
 }
-rc() { bin/rc -url "$url" "$@"; }
+rivetctl() { bin/rivetctl -url "$url" "$@"; }
 start
-rc PUT alpha "hello world"
-rc PUT beta 2
-rc DELETE beta
-rc PUT gamma 3 1h
-rc PUT omega 4
+rivetctl PUT alpha "hello world"
+rivetctl PUT beta 2
+rivetctl DELETE beta
+rivetctl PUT gamma 3 1h
+rivetctl PUT omega 4
 kill -TERM "$pid"
 wait "$pid"
 pid=""
 start
-[[ $(rc GET alpha) == "hello world" ]]
-[[ $(rc SCAN alpha omega) == $'"alpha"\t"hello world"\n"gamma"\t"3"' ]]
-printf 'GET gamma\nQUIT\n' | rc | grep -q 'rc> 3'
-curl -fsS "$url/metrics" | grep 'rangecairn_requests_total'
+[[ $(rivetctl GET alpha) == "hello world" ]]
+[[ $(rivetctl SCAN alpha omega) == $'"alpha"\t"hello world"\n"gamma"\t"3"' ]]
+printf 'GET gamma\nQUIT\n' | rivetctl | grep -q 'rivetctl> 3'
+curl -fsS "$url/metrics" | grep 'rivetkv_requests_total'
 echo "HTTP restart smoke passed"

@@ -1,4 +1,4 @@
-# RangeCairn
+# RivetKV
 
 An ordered key-value store in Go. Follow a write from the HTTP client to
 the log, skip list and sorted files.
@@ -15,7 +15,7 @@ data on the Linux filesystem so directory sync and locking work.
 
 ```sh
 make build
-bin/rangecairn -data "$HOME/.local/share/rangecairn"
+bin/rivetkv -data "$HOME/.local/share/rivetkv"
 ```
 
 In another WSL terminal in the same repository, try a write, an ordered
@@ -23,15 +23,15 @@ scan and a deletion. Stop the server with Ctrl+C and repeat the startup
 command to check persistence.
 
 ```sh
-bin/rc PUT city Kolkata
-bin/rc PUT city:temp "short lived" 30s
-bin/rc GET city
-bin/rc SCAN city cj
-bin/rc DELETE city:temp
-bin/rc HEALTH
+bin/rivetctl PUT city Kolkata
+bin/rivetctl PUT city:temp "short lived" 30s
+bin/rivetctl GET city
+bin/rivetctl SCAN city cj
+bin/rivetctl DELETE city:temp
+bin/rivetctl HEALTH
 ```
 
-Run `bin/rc` alone for the interactive shell. It splits input on whitespace.
+Run `bin/rivetctl` alone for the interactive shell. It splits input on whitespace.
 Use the one-shot command for values with spaces or HTTP for arbitrary bytes.
 
 ## Docker
@@ -41,12 +41,12 @@ of the native server. Use sudo for Docker commands if required by WSL.
 
 ```sh
 make up
-docker compose exec db /rc PUT city Kolkata
-docker compose exec db /rc GET city
+docker compose exec db /rivetctl PUT city Kolkata
+docker compose exec db /rivetctl GET city
 make down
 ```
 
-The named volume persists after shutdown. Set RC_PORT to override the
+The named volume persists after shutdown. Set RIVETKV_PORT to override the
 loopback port. The image runs as UID 65532. The server has no authentication
 or TLS and is intended for trusted local use.
 
@@ -79,6 +79,11 @@ including request counts, cumulative duration, active log bytes, flushes,
 compactions, cache and Bloom counters. Counters reset on restart.
 
 ## Configuration
+
+Upgrading from RangeCairn? Point `bin/rivetkv -data` at your existing
+directory after stopping the old server. The RC01 format is unchanged.
+Use `rivetctl` in place of `rc`, update the metrics prefix to `rivetkv_`
+and use `RIVETKV_PORT` for the Compose host port.
 
 | Server flag | Default | Effect |
 |---|---|---|

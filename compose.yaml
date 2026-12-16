@@ -2,12 +2,12 @@ services:
   db:
     build: .
     ports:
-      - "127.0.0.1:${RC_PORT:-8080}:8080"
+      - "127.0.0.1:${RIVETKV_PORT:-8080}:8080"
     volumes:
       - db-data:/data
     stop_grace_period: 20s
     healthcheck:
-      test: ["CMD", "/rc", "HEALTH"]
+      test: ["CMD", "/rivetctl", "HEALTH"]
       interval: 10s
       timeout: 4s
       retries: 5

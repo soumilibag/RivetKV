@@ -1,4 +1,4 @@
-// rc is the HTTP shell for a running RangeCairn server.
+// rivetctl is the HTTP shell for a running RivetKV server.
 package main
 
 import (
@@ -12,7 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"rangecairn/internal/api"
+	"rivetkv/internal/api"
 	"strings"
 	"time"
 )
@@ -34,7 +34,7 @@ func main() {
 	fmt.Println(usage)
 	s := bufio.NewScanner(os.Stdin)
 	for {
-		fmt.Print("rc> ")
+		fmt.Print("rivetctl> ")
 		if !s.Scan() {
 			break
 		}

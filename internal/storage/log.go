@@ -14,7 +14,7 @@ const maxPayload = MaxKey + MaxValue + 13
 
 var le = binary.LittleEndian
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
-var ErrCorrupt = errors.New("invalid RangeCairn record")
+var ErrCorrupt = errors.New("invalid RivetKV record")
 
 func crc(b []byte) uint32 { return crc32.Checksum(b, castagnoli) }
 

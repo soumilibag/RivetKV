@@ -1,7 +1,7 @@
 .PHONY: build test test-race benchmark vet up down smoke
 build:
-	go build -o bin/rangecairn ./cmd/rangecairn
-	go build -o bin/rc ./cmd/rc
+	go build -o bin/rivetkv ./cmd/rivetkv
+	go build -o bin/rivetctl ./cmd/rivetctl
 
 test:
 	go test ./...

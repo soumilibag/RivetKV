@@ -130,7 +130,7 @@ func TestConcurrent(t *testing.T) {
 	check(t, db.Close())
 }
 func TestProcessExit(t *testing.T) {
-	if dir := os.Getenv("RANGECAIRN_CRASH_CHILD"); dir != "" {
+	if dir := os.Getenv("RIVETKV_CRASH_CHILD"); dir != "" {
 		cfg := DefaultConfig(dir)
 		cfg.MemBytes = 1
 		db := openDB(t, cfg)
@@ -141,7 +141,7 @@ func TestProcessExit(t *testing.T) {
 	}
 	cfg := DefaultConfig(t.TempDir())
 	cmd := exec.Command(os.Args[0], "-test.run=^TestProcessExit$")
-	cmd.Env = append(os.Environ(), "RANGECAIRN_CRASH_CHILD="+cfg.Dir)
+	cmd.Env = append(os.Environ(), "RIVETKV_CRASH_CHILD="+cfg.Dir)
 	var exit *exec.ExitError
 	if !errors.As(cmd.Run(), &exit) || exit.ExitCode() != 17 {
 		t.Fatal(exit)

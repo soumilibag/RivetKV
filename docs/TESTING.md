@@ -11,7 +11,7 @@ Run from Linux or Ubuntu WSL2 with Go, GCC, Make and curl.
 
 Docker requires the Compose v2 plugin and daemon access. The Docker test
 creates a separate project, writes a value, restarts the service and reads
-it back. The EXIT trap removes that test volume. Override RC_TEST_PORT if
+it back. The EXIT trap removes that test volume. Override RIVETKV_TEST_PORT if
 the default test port is occupied. Native smoke starts a child on 18081,
 uses a scratch directory and verifies a bounded scan after SIGTERM.
 

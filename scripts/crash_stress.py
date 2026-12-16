@@ -57,7 +57,7 @@ def run(directory, cycles=12, clients=8):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
-        args = ["bin/rangecairn", "-listen", f"127.0.0.1:{port}", "-data", directory,
+        args = ["bin/rivetkv", "-listen", f"127.0.0.1:{port}", "-data", directory,
                 "-mem-bytes", "4096", "-cache-bytes", "16384", "-compact-after", "3"]
         with tempfile.TemporaryFile() as log, subprocess.Popen(args, stderr=log) as proc:
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)

@@ -2,7 +2,7 @@
 
 ## Identity
 
-RangeCairn pairs ordered key ranges with the idea of landmarks along a path.
+RivetKV is the selected name. KV identifies the key-value interface. The original RC01 file format stays compatible with existing data.
 Use graphite text, a single teal accent and fixed-width keys and offsets.
 
 Preliminary grouped public searches covered SiltreeDB, StrataWick, LogFen,

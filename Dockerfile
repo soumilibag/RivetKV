@@ -3,8 +3,8 @@ WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
-RUN CGO_ENABLED=0 go build -trimpath -o /out/server ./cmd/rangecairn && \
-    CGO_ENABLED=0 go build -trimpath -o /out/rc ./cmd/rc && \
+RUN CGO_ENABLED=0 go build -trimpath -o /out/server ./cmd/rivetkv && \
+    CGO_ENABLED=0 go build -trimpath -o /out/rivetctl ./cmd/rivetctl && \
     mkdir /out/data && chown 65532:65532 /out/data
 
 FROM scratch

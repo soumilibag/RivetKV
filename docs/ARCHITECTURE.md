@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart TD
-    C[rc CLI or HTTP client] --> H[Go HTTP server]
+    C[rivetctl CLI or HTTP client] --> H[Go HTTP server]
     H --> D[Storage engine]
     H --> M[Prometheus endpoint]
     D -->|append, then sync by default| W[Active WAL]
@@ -20,10 +20,10 @@ flowchart TD
     L -->|miss| T
 ```
 
-The command in `cmd/rangecairn` opens a private data directory, installs
+The command in `cmd/rivetkv` opens a private data directory, installs
 HTTP timeouts and waits for SIGINT or SIGTERM. Shutdown allows 10 seconds
 to drain HTTP, waits for a pending flush, syncs the WAL and closes files.
-The command in `cmd/rc` talks to the same HTTP interface as external clients.
+The command in `cmd/rivetctl` talks to the same HTTP interface as external clients.
 
 ## Concurrency
 

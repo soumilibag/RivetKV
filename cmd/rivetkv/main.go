@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"rangecairn/internal/api"
-	"rangecairn/internal/storage"
+	"rivetkv/internal/api"
+	"rivetkv/internal/storage"
 	"syscall"
 	"time"
 )

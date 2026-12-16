@@ -10,7 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"rangecairn/internal/storage"
+	"rivetkv/internal/storage"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -49,9 +49,9 @@ func New(db *storage.DB) http.Handler {
 func (s *service) metrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	for k, v := range s.db.Stats() {
-		fmt.Fprintf(w, "rangecairn_%s %d\n", k, v)
+		fmt.Fprintf(w, "rivetkv_%s %d\n", k, v)
 	}
-	fmt.Fprintf(w, "rangecairn_requests_total %d\nrangecairn_errors_total %d\nrangecairn_request_duration_seconds_total %.9f\n", s.total.Load(), s.failed.Load(), float64(s.nanos.Load())/1e9)
+	fmt.Fprintf(w, "rivetkv_requests_total %d\nrivetkv_errors_total %d\nrivetkv_request_duration_seconds_total %.9f\n", s.total.Load(), s.failed.Load(), float64(s.nanos.Load())/1e9)
 }
 func (s *service) serve(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
