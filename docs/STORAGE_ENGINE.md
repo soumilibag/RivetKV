@@ -43,9 +43,10 @@ per-operation sync. Both modes sync on rotation and clean shutdown.
    publication can leave unreferenced files.
 5. On restart validate the manifest, file sizes, record counts, ordering and
    checksums. Rebuild indexes and replay Through+1, then Through+2 if present.
-   In the latter case the earlier list resumes flushing. An incomplete WAL
-   suffix is truncated to the last complete frame. A full checksum-invalid
-   frame fails open with an error. Missing required files also prevent startup.
+   In the latter case the earlier list resumes flushing. Only the active WAL
+   can have an incomplete suffix truncated to the last complete frame. A
+   partial frame in a sealed WAL, a complete frame with an invalid checksum
+   or a missing required file prevents startup.
 
 ## Reads and costs
 
