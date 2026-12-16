@@ -154,6 +154,17 @@ func TestProcessExit(t *testing.T) {
 	}
 	check(t, db.Close())
 }
+func TestMissingActiveLogFailsClosed(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir())
+	db := openDB(t, cfg)
+	check(t, db.Put("a", "persist", 0))
+	check(t, db.Close())
+	check(t, os.Remove(db.walPath(1)))
+	if _, err := Open(cfg); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
+
 func TestDiskCorruption(t *testing.T) {
 	for _, pattern := range []string{"MANIFEST", "*.wal", "*.sst"} {
 		c := DefaultConfig(t.TempDir())

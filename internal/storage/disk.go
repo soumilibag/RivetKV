@@ -53,10 +53,22 @@ func (db *DB) recover() error {
 		if err != nil {
 			return err
 		}
+		// An interrupted first open may leave an empty initial WAL.
 		for _, f := range files {
-			if f.Name() != "MANIFEST.tmp" {
+			if f.Name() == "MANIFEST.tmp" {
+				continue
+			}
+			info, statErr := f.Info()
+			if statErr != nil || f.Name() != filepath.Base(db.walPath(1)) || info.Size() != 0 {
 				return fmt.Errorf("missing manifest in nonempty directory: %w", ErrCorrupt)
 			}
+		}
+		first, err := os.OpenFile(db.walPath(1), os.O_CREATE|os.O_RDWR, 0600)
+		if err != nil {
+			return err
+		}
+		if err = errors.Join(first.Sync(), first.Close(), db.dir.Sync()); err != nil {
+			return err
 		}
 		if err = db.publish(m); err != nil {
 			return err
@@ -79,7 +91,7 @@ func (db *DB) recover() error {
 	db.id = m.Through + 1
 	// A crash during flush leaves at most one frozen and one active WAL.
 	for {
-		f, err := os.OpenFile(db.walPath(db.id), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0600)
+		f, err := os.OpenFile(db.walPath(db.id), os.O_RDWR|os.O_APPEND, 0600)
 		if err != nil {
 			return err
 		}
