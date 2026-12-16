@@ -22,7 +22,7 @@ func TestTornTail(t *testing.T) {
 		}
 		f.Seek(0, 0)
 		var m mem
-		if err = replay(f, &m); err != nil {
+		if err = replay(f, &m, true); err != nil {
 			t.Fatal(i, err)
 		}
 		s, err := f.Stat()

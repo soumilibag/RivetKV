@@ -57,7 +57,7 @@ func decode(r io.Reader) (entry, int, error) {
 	return entry{string(b[13 : 13+k]), string(b[13+k:]), int64(le.Uint64(b[1:])), b[0] == 1}, 16 + int(size), nil
 }
 
-func replay(f *os.File, m *mem) error {
+func replay(f *os.File, m *mem, active bool) error {
 	var offset int64
 	for {
 		e, n, err := decode(f)
@@ -65,6 +65,9 @@ func replay(f *os.File, m *mem) error {
 		case io.EOF:
 			return nil
 		case io.ErrUnexpectedEOF:
+			if !active {
+				return ErrCorrupt
+			}
 			if err = f.Truncate(offset); err != nil {
 				return err
 			}

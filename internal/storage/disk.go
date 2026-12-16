@@ -99,7 +99,14 @@ func (db *DB) recover() error {
 		if err = db.dir.Sync(); err != nil {
 			return err
 		}
-		if err = replay(f, db.active); err != nil {
+		// Rotation syncs the old file before creating the next one.
+		// Only the newest log can legitimately end mid-record.
+		_, nextErr := os.Stat(db.walPath(db.id + 1))
+		active := errors.Is(nextErr, os.ErrNotExist)
+		if nextErr != nil && !active {
+			return nextErr
+		}
+		if err = replay(f, db.active, active); err != nil {
 			return fmt.Errorf("replay %s: %w", f.Name(), err)
 		}
 		s, err := f.Stat()
@@ -107,12 +114,8 @@ func (db *DB) recover() error {
 			return err
 		}
 		db.written = s.Size()
-		_, err = os.Stat(db.walPath(db.id + 1))
-		if errors.Is(err, os.ErrNotExist) {
+		if active {
 			return nil
-		}
-		if err != nil {
-			return err
 		}
 		if db.frozen != nil || db.active.bytes == 0 {
 			return ErrCorrupt
