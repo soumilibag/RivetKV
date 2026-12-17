@@ -1,12 +1,34 @@
 # RivetKV
 
-An ordered key-value store in Go. Follow a write from the HTTP client to
-the log, skip list and sorted files.
+A Go key-value store with a custom LSM engine and a three-voter Raft cluster.
+Run a single server or route binary keys across independent replicated shards.
+Both modes support range scans, expiration, recovery and background compaction.
 
-**v0.1.0 · single node** — binary keys and values, range scans, expiration,
-checksummed recovery, background compaction and a bounded block cache.
-The storage engine uses only the Go standard library. Replication, a live
-failure lab and sharding are future milestones.
+**v0.2.0 · local cluster lab.** Fixed membership, plaintext gRPC on a private
+network and a 48 MiB state-file ceiling per group. Designed for small experiments.
+Read the [consistency and failure limits](docs/CONSENSUS.md) before use.
+
+## Run a three-node cluster
+
+From Ubuntu WSL2 with Docker Compose v2 and Docker daemon access, run
+the following in the repository root. Use sudo for Docker commands and
+the Compose make targets if required. The first build downloads Go modules.
+
+```sh
+make cluster-up
+docker compose -f compose.cluster.yaml exec -T node1 /rivetctl STATUS
+docker compose -f compose.cluster.yaml exec -T node2 /rivetctl PUT city Kolkata
+docker compose -f compose.cluster.yaml exec -T node3 /rivetctl GET city
+curl -sS http://127.0.0.1:8081/v1/cluster
+make cluster-down
+```
+
+HTTP ports are 8081, 8082 and 8083. STATUS reports local observations.
+Allow a few seconds after startup for the first election. The three named
+volumes survive shutdown. Use the same group count on every restart.
+To try two groups on **fresh** volumes, set RIVETKV_GROUPS=2 before the
+first startup. See [cluster operations](docs/DISTRIBUTED_SYSTEMS.md) for
+failover, retries, offline redistribution and test commands.
 
 ## Run in Ubuntu WSL2
 
@@ -98,6 +120,8 @@ and use `RIVETKV_PORT` for the Compose host port.
 ## Engineering notes
 
 - [Architecture and concurrency](docs/ARCHITECTURE.md)
+- [Raft and snapshots](docs/CONSENSUS.md)
+- [Cluster operations](docs/DISTRIBUTED_SYSTEMS.md)
 - [Record layout, recovery and complexity](docs/STORAGE_ENGINE.md)
 - [Tests and known limitations](docs/TESTING.md)
 - [Measured baseline and reproduction](docs/BENCHMARKS.md)

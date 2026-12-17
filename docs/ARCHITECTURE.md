@@ -42,8 +42,8 @@ makes data operations fail until restart. Health checks report this state.
 
 ## Boundaries
 
-This release has one process and one data directory. There is no network
-consensus or shard routing. A later replicated state machine must coordinate
-application checkpoints with the engine and deduplicate retried commands.
-Request IDs currently correlate individual HTTP operations with logs.
-They provide no retry semantics. See [design decisions](DECISIONS.md).
+The diagram above covers standalone mode. In cluster mode each voter
+hosts an independent engine per group. The [Raft log](CONSENSUS.md) and
+snapshot provide the recovery source for each engine. HTTP request IDs
+correlate access logs. A separate Idempotency-Key identifies a retried
+cluster mutation. See [cluster operations](DISTRIBUTED_SYSTEMS.md).

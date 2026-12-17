@@ -51,6 +51,6 @@ This does not test a power cut or guarantee a kill at a particular I/O step.
 - TTL depends on the system clock. Disk space from expired values and
   deletions is not reclaimed yet. Startup scans all live tables. Crash
   leftovers may require offline inspection. No automated orphan cleanup.
-- Plain HTTP without authentication is intended for local development.
-  Do not expose the service to untrusted networks. No transactions,
-  replication, sharding, distributed consistency or dashboard in this release.
+- Plain HTTP and peer RPCs without authentication are intended for local
+  development. Do not expose them to untrusted networks. See the separate
+  [cluster tests and limitations](DISTRIBUTED_SYSTEMS.md).
