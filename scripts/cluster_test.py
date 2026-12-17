@@ -166,12 +166,43 @@ class Cluster:
         for i in list(self.nodes):
             self.stop(i,False)
 
+    def migrate(self):
+        # A running voter must prevent migration. Then require a clean,
+        # converged shutdown and rebuild the database under a fresh name.
+        wait_for(self.stable)
+        dest = self.root / "resharded"
+        command = ["bin/reshard", "-cluster", self.name, "-groups", str(self.groups),
+                   "-peers", ",".join(self.peers), "-new-cluster", "expanded",
+                   "-sources", ",".join(str(self.root / str(i)) for i in (1,2,3)),
+                   "-out", str(dest), "-new-groups", "4"]
+        assert subprocess.run(command, capture_output=True).returncode != 0
+        self.close()
+        subprocess.run(command, check=True)
+        assert (dest / "COMPLETE").exists()
+        assert subprocess.run(command, capture_output=True).returncode != 0
+        self.root, self.groups, self.name = dest, 4, "expanded"
+        for i in (1,2,3):
+            self.start(i)
+        wait_for(self.stable)
+        key = b"\x00\xffdemo"
+        self.request(1,"PUT",key,b"first","once",204)
+        assert self.request(2,"GET",key) == b"current"
+        rows = json.loads(self.request(3,"SCAN"))
+        assert len(rows) == 61
+        for j in range(60):
+            k = b64(f"k{j:03}".encode())
+            assert rows[j+1] == {"key": k, "value": k}
+        self.request(1,"PUT",b"new",b"new",code=204)
+        assert self.request(2,"GET",b"new") == b"new"
+        print("verified four-group migration, deduplication and new writes")
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         cluster = Cluster(tmp,int(os.getenv("RIVETKV_GROUPS","2")))
         try:
             cluster.exercise()
+            cluster.migrate()
         except BaseException:
             for path in Path(tmp).glob("*.log"):
                 print(path, path.read_text()[-650:])

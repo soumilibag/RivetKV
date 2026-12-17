@@ -2,6 +2,7 @@
 build:
 	go build -o bin/rivetkv ./cmd/rivetkv
 	go build -o bin/rivetctl ./cmd/rivetctl
+	go build -o bin/reshard ./cmd/reshard
 
 test:
 	go test ./...
