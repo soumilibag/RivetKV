@@ -1,4 +1,4 @@
-.PHONY: build test test-race benchmark vet up down smoke
+.PHONY: build test test-race benchmark vet up down smoke cluster-up cluster-down cluster-test
 build:
 	go build -o bin/rivetkv ./cmd/rivetkv
 	go build -o bin/rivetctl ./cmd/rivetctl
@@ -23,3 +23,13 @@ down:
 
 smoke: build
 	bash scripts/smoke.sh
+
+cluster-up:
+	docker compose -f compose.cluster.yaml build node1
+	docker compose -f compose.cluster.yaml up --no-build -d --wait
+
+cluster-down:
+	docker compose -f compose.cluster.yaml down
+
+cluster-test: build
+	python3 scripts/cluster_test.py

@@ -1,0 +1,37 @@
+name: rivetkv-cluster
+x-voter: &voter
+  image: rivetkv-local:cluster
+  build: .
+  stop_grace_period: 20s
+  healthcheck:
+    test: ["CMD", "/rivetctl", "HEALTH"]
+    interval: 3s
+    timeout: 3s
+    retries: 10
+
+services:
+  node1:
+    <<: *voter
+    command: ["-cluster", "lab", "-node", "1", "-rpc", ":9090", "-peers", "node1:9090,node2:9090,node3:9090", "-groups", "${RIVETKV_GROUPS:-1}", "-snapshot-every", "32"]
+    ports:
+      - "127.0.0.1:${RIVETKV_PORT_1:-8081}:8080"
+    volumes:
+      - voter1:/data
+  node2:
+    <<: *voter
+    command: ["-cluster", "lab", "-node", "2", "-rpc", ":9090", "-peers", "node1:9090,node2:9090,node3:9090", "-groups", "${RIVETKV_GROUPS:-1}", "-snapshot-every", "32"]
+    ports:
+      - "127.0.0.1:${RIVETKV_PORT_2:-8082}:8080"
+    volumes:
+      - voter2:/data
+  node3:
+    <<: *voter
+    command: ["-cluster", "lab", "-node", "3", "-rpc", ":9090", "-peers", "node1:9090,node2:9090,node3:9090", "-groups", "${RIVETKV_GROUPS:-1}", "-snapshot-every", "32"]
+    ports:
+      - "127.0.0.1:${RIVETKV_PORT_3:-8083}:8080"
+    volumes:
+      - voter3:/data
+volumes:
+  voter1:
+  voter2:
+  voter3:

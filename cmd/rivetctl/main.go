@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -19,10 +20,10 @@ import (
 
 var client = http.Client{Timeout: 35 * time.Second}
 var encoding = base64.RawURLEncoding
-var usage = errors.New("PUT key value [ttl] | GET key | DELETE key | SCAN [start [end [limit]]] | QUIT")
+var usage = errors.New("PUT key value [ttl] | GET key | DELETE key | SCAN [start [end [limit]]] | STATUS | HEALTH | QUIT")
 
 func main() {
-	host := flag.String("url", "http://127.0.0.1:8080", "server URL")
+	host := flag.String("url", "http://127.0.0.1:8080", "server URL or comma-separated replicas of the same cluster")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		if err := execute(*host, flag.Args()); err != nil {
@@ -56,13 +57,16 @@ func main() {
 
 func execute(host string, args []string) error {
 	method := strings.ToUpper(args[0])
-	path := host + "/v1/"
-	var body io.Reader
+	path := "/v1/"
+	var value string
 	enc := func(k string) string { return encoding.EncodeToString([]byte(k)) }
 	scan := method == "SCAN"
-	if method == "HEALTH" {
+	if method == "STATUS" {
 		method = "GET"
-		path = host + "/health"
+		path = "/v1/cluster"
+	} else if method == "HEALTH" {
+		method = "GET"
+		path = "/health"
 	} else if scan {
 		if len(args) > 4 {
 			return usage
@@ -89,7 +93,7 @@ func execute(host string, args []string) error {
 			if len(args) != 3 && len(args) != 4 {
 				return usage
 			}
-			body = strings.NewReader(args[2])
+			value = args[2]
 			if len(args) == 4 {
 				path += "?ttl=" + url.QueryEscape(args[3])
 			}
@@ -101,11 +105,7 @@ func execute(host string, args []string) error {
 			return usage
 		}
 	}
-	req, err := http.NewRequest(method, path, body)
-	if err != nil {
-		return err
-	}
-	res, err := client.Do(req)
+	res, err := send(host, method, path, value)
 	if err != nil {
 		return err
 	}
@@ -138,4 +138,31 @@ func execute(host string, args []string) error {
 		fmt.Println("OK")
 	}
 	return nil
+}
+
+// Supplying several replicas opts into retries. Reuse a single mutation ID
+// and reconstruct the body even after a transport error.
+func send(host, method, path, value string) (*http.Response, error) {
+	hosts := strings.Split(host, ",")
+	var seed [16]byte
+	rand.Read(seed[:])
+	id := encoding.EncodeToString(seed[:])
+	for i := 0; ; i++ {
+		endpoint := strings.TrimRight(strings.TrimSpace(hosts[i%len(hosts)]), "/")
+		req, err := http.NewRequest(method, endpoint+path, strings.NewReader(value))
+		if err != nil {
+			return nil, err
+		}
+		if len(hosts) > 1 && (method == "PUT" || method == "DELETE") {
+			req.Header.Set("Idempotency-Key", id)
+		}
+		res, err := client.Do(req)
+		if len(hosts) == 1 || i == 3 || err == nil && res.StatusCode != 503 {
+			return res, err
+		}
+		if res != nil {
+			res.Body.Close()
+		}
+		time.Sleep((50 * time.Millisecond) << i)
+	}
 }
