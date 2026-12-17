@@ -123,6 +123,14 @@ func (db *DB) rotate() error {
 func (db *DB) Put(key, value string, ttl time.Duration) error {
 	return db.write(entry{key: key, value: value}, ttl)
 }
+
+// PutAt preserves a replicated absolute Unix nanosecond deadline on replay.
+func (db *DB) PutAt(key, value string, expires int64) error {
+	if expires < 0 {
+		return ErrInvalid
+	}
+	return db.write(entry{key: key, value: value, expires: expires}, 0)
+}
 func (db *DB) Delete(key string) error { return db.write(entry{key: key, deleted: true}, 0) }
 func validKey(k string) bool           { return len(k) > 0 && len(k) <= MaxKey }
 
