@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"rivetkv/internal/cluster"
 	"rivetkv/internal/storage"
 	"strconv"
 	"sync/atomic"
@@ -18,8 +20,29 @@ import (
 
 var b64 = base64.RawURLEncoding.Strict()
 
+type backend interface {
+	Health() error
+	Stats() map[string]uint64
+	Mutate(context.Context, string, string, string, time.Duration, bool) error
+	Read(context.Context, string) (string, bool, error)
+	Range(context.Context, string, string, int) ([]storage.Pair, error)
+}
+
+type local struct{ *storage.DB }
+
+func (l local) Mutate(_ context.Context, _ string, k, v string, ttl time.Duration, del bool) error {
+	if del {
+		return l.Delete(k)
+	}
+	return l.Put(k, v, ttl)
+}
+func (l local) Read(_ context.Context, k string) (string, bool, error) { return l.Get(k) }
+func (l local) Range(_ context.Context, start, end string, limit int) ([]storage.Pair, error) {
+	return l.Scan(start, end, limit)
+}
+
 type service struct {
-	db                        *storage.DB
+	db                        backend
 	prefix                    string
 	seq, total, failed, nanos atomic.Uint64
 }
@@ -29,10 +52,19 @@ type Item struct {
 }
 
 func New(db *storage.DB) http.Handler {
+	return handler(local{db})
+}
+
+func NewCluster(n *cluster.Node) http.Handler { return handler(n) }
+
+func handler(db backend) http.Handler {
 	var seed [8]byte
 	rand.Read(seed[:])
 	s := &service{db: db, prefix: fmt.Sprintf("%x-", seed)}
 	mux := http.NewServeMux()
+	if node, ok := db.(*cluster.Node); ok {
+		mux.HandleFunc("GET /v1/cluster", node.Status)
+	}
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		if db.Health() != nil {
 			http.Error(w, "storage unavailable", 503)
@@ -58,10 +90,18 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request) {
 	id := s.prefix + strconv.FormatUint(s.seq.Add(1), 10)
 	w.Header().Set("X-Request-ID", id)
 	w.Header().Set("Cache-Control", "no-store")
-	status, data, err := s.handle(w, r)
+	requestID := r.Header.Get("Idempotency-Key")
+	if requestID == "" {
+		requestID = id
+	}
+	status, data, err := s.handle(w, r, requestID)
 	if err != nil {
 		if errors.Is(err, storage.ErrInvalid) {
 			status = 400
+		} else if errors.Is(err, cluster.ErrConflict) {
+			status = 409
+		} else if errors.Is(err, cluster.ErrUnavailable) {
+			status = 503
 		} else {
 			status = 500
 			slog.Error("operation failed", "id", id, "error", err)
@@ -93,7 +133,10 @@ func key(raw string) (string, error) {
 	}
 	return string(b), nil
 }
-func (s *service) handle(w http.ResponseWriter, r *http.Request) (int, []byte, error) {
+func (s *service) handle(w http.ResponseWriter, r *http.Request, id string) (int, []byte, error) {
+	if len(r.Header.Values("Idempotency-Key")) > 1 || len(id) > 128 {
+		return 400, nil, nil
+	}
 	// URL.Query silently drops malformed parameters, including TTLs.
 	q, parseErr := url.ParseQuery(r.URL.RawQuery)
 	if parseErr != nil {
@@ -120,7 +163,7 @@ func (s *service) handle(w http.ResponseWriter, r *http.Request) (int, []byte, e
 				return 400, nil, nil
 			}
 		}
-		pairs, err := s.db.Scan(start, end, limit)
+		pairs, err := s.db.Range(r.Context(), start, end, limit)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -153,11 +196,11 @@ func (s *service) handle(w http.ResponseWriter, r *http.Request) (int, []byte, e
 		if err != nil {
 			return 400, nil, nil
 		}
-		return 204, nil, s.db.Put(k, string(data), ttl)
+		return 204, nil, s.db.Mutate(r.Context(), id, k, string(data), ttl, false)
 	case http.MethodDelete:
-		return 204, nil, s.db.Delete(k)
+		return 204, nil, s.db.Mutate(r.Context(), id, k, "", 0, true)
 	default:
-		v, ok, err := s.db.Get(k)
+		v, ok, err := s.db.Read(r.Context(), k)
 		if !ok {
 			return 404, nil, err
 		}
