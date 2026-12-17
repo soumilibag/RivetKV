@@ -16,3 +16,5 @@ jobs:
       - run: make vet test test-race smoke
       - run: go test -run '^$' -fuzz FuzzFrame -fuzztime 5s ./internal/storage
       - run: bash scripts/docker-smoke.sh
+      - run: make cluster-test
+      - run: bash scripts/partition.sh
