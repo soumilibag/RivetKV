@@ -1,0 +1,83 @@
+syntax = "proto3";
+package rivetkv.v1;
+option go_package = "rivetkv/internal/wire";
+
+service Peer {
+  rpc Vote(VoteRequest) returns (Reply);
+  rpc Append(AppendRequest) returns (Reply);
+  rpc Execute(Query) returns (Result);
+}
+
+message Envelope {
+  string cluster = 1;
+  uint32 group = 2;
+  uint32 sender = 3;
+  uint64 term = 4;
+}
+message VoteRequest {
+  Envelope from = 1;
+  uint64 last = 2;
+  uint64 last_term = 3;
+}
+message Reply {
+  uint64 term = 1;
+  bool ok = 2;
+}
+message AppendRequest {
+  Envelope from = 1;
+  uint64 prev = 2;
+  uint64 prev_term = 3;
+  repeated Entry entries = 4;
+  uint64 commit = 5;
+  Snapshot install = 6;
+}
+message Entry {
+  uint64 term = 1;
+  Mutation change = 2; // absent for a leadership or read barrier
+}
+message Mutation {
+  bytes key = 1;
+  bytes value = 2;
+  bool deleted = 3;
+  int64 ttl_ns = 4;
+  int64 expires = 5;
+  string id = 6;
+}
+message Receipt {
+  string id = 1;
+  bytes digest = 2;
+  bytes key = 3;
+}
+message Snapshot {
+  uint64 index = 1;
+  uint64 term = 2;
+  repeated Mutation rows = 3;
+  repeated Receipt receipts = 4;
+}
+message State {
+  uint64 term = 1;
+  uint32 vote = 2;
+  uint64 commit = 3;
+  Snapshot base = 4;
+  repeated Entry entries = 5;
+  string cluster = 6;
+  uint32 node = 7;
+  uint32 group = 8;
+}
+message Query {
+  Envelope from = 1;
+  Mutation change = 2;
+  bytes start = 3;
+  bytes end = 4;
+  int32 limit = 5; // zero for point reads
+}
+message Pair {
+  bytes key = 1;
+  bytes value = 2;
+}
+message Result {
+  enum Code { OK = 0; RETRY = 1; CONFLICT = 2; INVALID = 3; }
+  Code code = 1;
+  repeated Pair rows = 2;
+  uint32 leader = 3;
+}
