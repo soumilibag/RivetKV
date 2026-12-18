@@ -1,0 +1,13 @@
+# Opt-in override. Never add the Docker socket to a voter.
+x-lab: &lab
+  image: rivetkv-local:lab
+  build:
+    context: .
+    target: lab
+  labels:
+    rivetkv.lab: "v1"
+  cap_add: [NET_ADMIN]
+services:
+  node1: *lab
+  node2: *lab
+  node3: *lab
