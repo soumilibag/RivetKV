@@ -55,14 +55,28 @@ refresh are in the top bar. Polling stops while the tab is hidden.
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Setup, design system, shell, API client, types, API contract, Overview | Done |
-| 2 | Cluster topology, node inspector, Key Browser | Next |
-| 3 | Failure Lab, Request Explorer | Planned |
+| 2 | Cluster topology, node inspector, Key Browser | Done |
+| 3 | Failure Lab, Request Explorer | Next |
 | 4 | Storage Engine, Benchmarks, Event Logs, Settings | Planned |
 | 5 | Tests, validation, polish | Planned |
 
 Pages from later phases are routable but show a "Not built yet" notice with no
 controls. Features that need backend work are specified in
 [API_CONTRACT.md](API_CONTRACT.md).
+
+## Cluster and Key Browser notes
+
+- The topology draws one Raft group at a time. With several groups, a node by
+  group matrix selects which group is drawn. Replication bars use the leader's
+  own `match` indexes, so they are absent until a leader reports.
+- Shard ownership is derived from the documented routing rule (CRC32 modulo
+  group count) and fixed membership; the API exposes nothing richer.
+- Key search is by prefix or range, translated to the scan API's `start` and
+  `end`. Keys and values are bytes: text, JSON, hex and Base64 views, and hex
+  input, are supported. Pages may be shorter than the page size, so an empty
+  page marks the end of a range.
+- TTL is write-only in the API; the browser can set it but cannot display it.
+  Editing a value without a TTL removes any expiry.
 
 ## Known limits
 
