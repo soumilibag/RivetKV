@@ -3,6 +3,7 @@
  * through here so timeouts, cancellation and error mapping stay uniform.
  */
 
+import { recorded, replayResponse } from './recording';
 export type ApiErrorKind =
   | 'network' // connection failed before any HTTP response
   | 'proxy' // dev proxy could not reach the backend
@@ -15,7 +16,12 @@ export class ApiError extends Error {
   readonly status: number | null;
   readonly requestId: string | null;
 
-  constructor(kind: ApiErrorKind, message: string, status: number | null = null, requestId: string | null = null) {
+  constructor(
+    kind: ApiErrorKind,
+    message: string,
+    status: number | null = null,
+    requestId: string | null = null,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.kind = kind;
@@ -45,7 +51,8 @@ const STATUS_TEXT: Record<number, string> = {
 };
 
 export async function send(basePath: string, path: string, options: RequestOptions = {}): Promise<Response> {
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  if (recorded) return replayResponse(basePath, path, options.method ?? 'GET');
+  const timeoutMs = options.timeoutMs ?? (basePath.includes('/lab') ? 18000 : DEFAULT_TIMEOUT_MS);
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
 
@@ -77,7 +84,15 @@ export async function expectOk(response: Response): Promise<Response> {
   const requestId = response.headers.get('x-request-id');
   const body = (await response.text().catch(() => '')).trim();
   const known = STATUS_TEXT[response.status];
-  const message = known ?? (body || `HTTP ${response.status}`);
+  let detail = '';
+  if (response.headers.get('content-type')?.includes('application/json')) {
+    try {
+      detail = JSON.parse(body).error?.message;
+    } catch {
+      /* keep status */
+    }
+  }
+  const message = detail || known || body || `HTTP ${response.status}`;
   throw new ApiError('http', message, response.status, requestId);
 }
 

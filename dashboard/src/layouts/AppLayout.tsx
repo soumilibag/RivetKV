@@ -10,7 +10,7 @@ export function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { pathname } = useLocation();
 
-  useEffect(() => setDrawerOpen(false), [pathname]);
+  useEffect(() => {setDrawerOpen(false);document.getElementById('main')?.scrollTo(0,0)}, [pathname]);
   useEffect(() => {
     if (!drawerOpen) return;
     const close = (e: KeyboardEvent) => e.key === 'Escape' && setDrawerOpen(false);
@@ -20,13 +20,13 @@ export function AppLayout() {
 
   return (
     <div className="flex h-dvh flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-rivet focus:px-3 focus:py-1.5 focus:text-canvas">
+      <a href="#main" onClick={e=>{e.preventDefault();document.getElementById('main')?.focus()}} className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-rivet focus:px-3 focus:py-1.5 focus:text-canvas">
         Skip to content
       </a>
       <TopBar onOpenMenu={() => setDrawerOpen(true)} />
       <div className="flex min-h-0 flex-1">
         <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
-        <main id="main" className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-4">
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-4">
           <Outlet />
         </main>
       </div>

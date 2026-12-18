@@ -1,10 +1,26 @@
 import { useQuery } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { capture, recorded, snapshots } from '../../api/recording';
 import { collectSnapshot } from '../../api/node';
 import { NODES } from '../../config/nodes';
 import { useSettings } from '../../hooks/useSettings';
 import type { GroupView, ObservedEvent, RatePoint, Snapshot } from '../../types/telemetry';
-import { buildGroupViews, computeRatePoint, detectEvents, summarizeAvailability, type AvailabilitySummary } from './derive';
+import {
+  buildGroupViews,
+  computeRatePoint,
+  detectEvents,
+  summarizeAvailability,
+  type AvailabilitySummary,
+} from './derive';
 
 const HISTORY_LIMIT = 180;
 const EVENT_LIMIT = 200;
@@ -33,7 +49,15 @@ const TelemetryContext = createContext<TelemetryValue | null>(null);
  */
 export function TelemetryProvider({ children }: { children: ReactNode }) {
   const { refreshMs } = useSettings();
+  const replay = useQuery({
+    queryKey: ['recording'],
+    queryFn: capture,
+    enabled: recorded,
+    staleTime: Infinity,
+  });
+  const frames = useMemo(() => (replay.data ? snapshots(replay.data) : []), [replay.data]);
   const query = useQuery({
+    enabled: !recorded,
     queryKey: ['telemetry'],
     queryFn: ({ signal }) => collectSnapshot(NODES, signal),
     refetchInterval: refreshMs > 0 ? refreshMs : false,
@@ -58,9 +82,20 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
     if (fresh.length > 0) setEvents((e) => [...fresh.reverse(), ...e].slice(0, EVENT_LIMIT));
   }, [query.data]);
 
-  const snapshot = query.data ?? null;
+  const snapshot = (recorded ? frames.at(-1) : query.data) ?? null;
+  const recordedHistory = useMemo(
+    () => frames.slice(1).flatMap((frame, i) => computeRatePoint(frames[i]!, frame) ?? []),
+    [frames],
+  );
+  const recordedEvents = useMemo(
+    () => frames.flatMap((frame, i) => detectEvents(frames[i - 1] ?? null, frame)).reverse(),
+    [frames],
+  );
   const groups = useMemo(() => (snapshot ? buildGroupViews(snapshot) : []), [snapshot]);
-  const availability = useMemo(() => (snapshot ? summarizeAvailability(snapshot, groups) : null), [snapshot, groups]);
+  const availability = useMemo(
+    () => (snapshot ? summarizeAvailability(snapshot, groups) : null),
+    [snapshot, groups],
+  );
 
   const connection: Connection = !snapshot
     ? 'connecting'
@@ -69,14 +104,51 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
         return up === 0 ? 'disconnected' : up < snapshot.nodes.length ? 'degraded' : 'connected';
       })();
 
-  const clusterName = snapshot?.nodes.find((n) => n.status)?.status?.cluster ?? (snapshot && groups.length === 0 ? 'standalone' : null);
+  const clusterName =
+    snapshot?.nodes.find((n) => n.status)?.status?.cluster ??
+    (snapshot && groups.length === 0 ? 'standalone' : null);
   const { refetch } = query;
-  const refresh = useCallback(() => void refetch(), [refetch]);
+  const refresh = useCallback(() => {
+    if (!recorded) void refetch();
+  }, [refetch]);
 
   const value = useMemo<TelemetryValue>(
-    () => ({ snapshot, groups, availability, history, events, connection, clusterName, isFetching: query.isFetching, updatedAt: query.dataUpdatedAt || null, refresh }),
-    [snapshot, groups, availability, history, events, connection, clusterName, query.isFetching, query.dataUpdatedAt, refresh],
+    () => ({
+      snapshot,
+      groups,
+      availability,
+      history: recorded ? recordedHistory : history,
+      events: recorded ? recordedEvents : events,
+      connection,
+      clusterName,
+      isFetching: query.isFetching,
+      updatedAt: query.dataUpdatedAt || null,
+      refresh,
+    }),
+    [
+      snapshot,
+      groups,
+      availability,
+      recordedHistory,
+      recordedEvents,
+      history,
+      events,
+      connection,
+      clusterName,
+      query.isFetching,
+      query.dataUpdatedAt,
+      refresh,
+    ],
   );
+  if (recorded && replay.isError)
+    return (
+      <div className="m-6 notice">
+        Recording unavailable.{' '}
+        <button className="action" onClick={() => void replay.refetch()}>
+          Retry
+        </button>
+      </div>
+    );
   return <TelemetryContext.Provider value={value}>{children}</TelemetryContext.Provider>;
 }
 

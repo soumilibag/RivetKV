@@ -78,7 +78,7 @@ export function summarizeAvailability(snapshot: Snapshot, groups: GroupView[]): 
   if (reachable.length < total) {
     return { level: 'degraded', detail: `Quorum holds with ${reachable.length} of ${total} nodes reachable` };
   }
-  return { level: 'available', detail: `All ${groups.length} group${groups.length === 1 ? '' : 's'} led, all nodes reachable` };
+  return { level: 'available', detail: groups.length === 1 ? 'Leader elected, all nodes reachable' : `All ${groups.length} groups led, all nodes reachable` };
 }
 
 /* Counter rates */

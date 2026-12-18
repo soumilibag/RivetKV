@@ -1,10 +1,12 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './layouts/AppLayout';
-import { NAV_ITEMS } from './layouts/nav';
+
 import { ClusterPage } from './pages/ClusterPage';
 import { KeyBrowserPage } from './pages/KeyBrowserPage';
 import { OverviewPage } from './pages/OverviewPage';
-import { PendingPage } from './pages/PendingPage';
+import { EventsPage, RequestsPage, StoragePage, SettingsPage } from './pages/InspectorPages';
+import { FailureLab } from './pages/FailureLab';
+import { BenchmarksPage } from './pages/BenchmarksPage';
 
 export default function App() {
   return (
@@ -13,9 +15,12 @@ export default function App() {
         <Route index element={<OverviewPage />} />
         <Route path="/cluster" element={<ClusterPage />} />
         <Route path="/keys" element={<KeyBrowserPage />} />
-        {NAV_ITEMS.filter((item) => item.phase !== undefined).map((item) => (
-          <Route key={item.path} path={item.path} element={<PendingPage item={item} />} />
-        ))}
+        <Route path="/storage" element={<StoragePage />} />
+        <Route path="/requests" element={<RequestsPage />} />
+        <Route path="/events" element={<EventsPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/failure-lab" element={<FailureLab />} />
+        <Route path="/benchmarks" element={<BenchmarksPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -52,7 +52,7 @@ export function ClusterPage() {
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-3">
           <Panel
-            title={group ? `Group ${group.id} of ${groups.length}` : 'Topology'}
+            title={group ? `Raft group ${group.id}` : 'Topology'}
             description={groups.length > 1 ? `Keys route to a group by CRC32 modulo ${groups.length}` : undefined}
             actions={banner && group ? <Badge tone={banner.tone}>{group.state === 'available' ? 'Led' : group.state === 'electing' ? 'Electing' : 'No quorum'}</Badge> : undefined}
           >

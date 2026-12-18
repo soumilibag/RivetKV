@@ -66,9 +66,9 @@ function proxyTo(target: string, prefix: RegExp): ProxyOptions {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), 'RIVETKV_');
-  const nodes = parseNodes(env.RIVETKV_NODES ?? DEFAULT_NODES);
+  const nodes = parseNodes(command === 'build' ? DEFAULT_NODES : env.RIVETKV_NODES ?? DEFAULT_NODES);
   const labUrl = env.RIVETKV_LAB_URL ?? DEFAULT_LAB_URL;
 
   const proxy: Record<string, ProxyOptions> = {
@@ -90,7 +90,7 @@ export default defineConfig(({ mode }) => {
       ),
     },
     server: { host: '127.0.0.1', port: 5173, proxy },
-    preview: { host: '127.0.0.1', port: 4173, proxy },
-    build: { sourcemap: true, chunkSizeWarningLimit: 700 },
+    preview: { host: '127.0.0.1', port: 4173, proxy: {} },
+    build: { sourcemap: false, chunkSizeWarningLimit: 700 },
   };
 });

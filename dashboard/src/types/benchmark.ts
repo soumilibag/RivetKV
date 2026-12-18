@@ -1,7 +1,7 @@
 /**
  * Import schema for benchmark results (rivetkv.benchmark/v1).
  *
- * The dashboard never ships numbers of its own. A result file is produced by
+ * The two bundled results and any imported results are produced by
  * the backend benchmark harness and loaded by file picker or from
  * public/benchmarks/index.json. Durations are integers in nanoseconds so no
  * precision is lost; memory is in bytes; rates are per second.

@@ -1,3 +1,5 @@
+import { recorded } from '../api/recording';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, KeyRound, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -100,8 +102,8 @@ export function KeyBrowserPage() {
     <>
       <PageHeader
         title="Key browser"
-        description={node ? <>Requests go to <span className="font-mono">{node.name}</span>{auto ? ' (first reachable node; change it in the top bar)' : ''}. In cluster mode reads and scans pass through Raft and need quorum.</> : 'No node configured'}
-        actions={<Button variant="primary" onClick={() => setDialog('add')} disabled={!node}><Plus className="size-3.5" aria-hidden="true" />Add key</Button>}
+        description={recorded?'Browse the final keys from the recorded run. Local mode also supports writes, TTLs and deletion.':node ? <>Requests go to <span className="font-mono">{node.name}</span>{auto ? ' (first reachable node; change it in the top bar)' : ''}. In cluster mode reads and scans pass through Raft and need quorum.</> : 'No node configured'}
+        actions={!recorded&&<Button variant="primary" onClick={() => setDialog('add')} disabled={!node}><Plus className="size-3.5" aria-hidden="true" />Add key</Button>}
       />
 
       <form onSubmit={search} className="mb-3 flex flex-wrap items-end gap-2 rounded border border-line bg-surface p-3">
@@ -134,7 +136,7 @@ export function KeyBrowserPage() {
 
       {notice ? (
         <p role="status" className="mb-3 flex items-center justify-between rounded border border-ok/40 bg-ok/10 px-3 py-1.5 text-xs text-fg">
-          <span className="font-mono">{notice}</span>
+          <span className="font-mono">{notice} {notice.match(/request ([\w-]+)/)?.[1] && <Link className="text-rivet-strong underline" to={'/requests?id='+notice.match(/request ([\w-]+)/)?.[1]+'&node='+node?.id}>Inspect trace</Link>}</span>
           <button type="button" onClick={() => setNotice(null)} className="text-fg-muted hover:text-fg">Dismiss</button>
         </p>
       ) : null}
@@ -175,8 +177,8 @@ export function KeyBrowserPage() {
               <ValueViewer value={current.value} />
               <p className="text-xs text-fg-dim">The scan API does not return TTLs.</p>
               <div className="flex gap-2">
-                <Button onClick={() => setDialog('edit')}><Pencil className="size-3.5" aria-hidden="true" />Edit value</Button>
-                <Button variant="danger" onClick={() => setDialog('delete')}><Trash2 className="size-3.5" aria-hidden="true" />Delete</Button>
+                <Button hidden={recorded} onClick={() => setDialog('edit')}><Pencil className="size-3.5" aria-hidden="true" />Edit value</Button>
+                <Button hidden={recorded} variant="danger" onClick={() => setDialog('delete')}><Trash2 className="size-3.5" aria-hidden="true" />Delete</Button>
               </div>
             </div>
           ) : (

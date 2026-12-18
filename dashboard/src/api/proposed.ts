@@ -1,5 +1,5 @@
 /**
- * Adapters for endpoints that RivetKV v0.2.0 does NOT implement yet.
+ * Adapters for the observability extensions introduced after v0.2.0.
  * Shapes are defined in API_CONTRACT.md. Every call first needs the matching
  * capability flag; a 404 from a v0.2.0 node means "not implemented" and is
  * surfaced as `unavailable`, never as a fake success.

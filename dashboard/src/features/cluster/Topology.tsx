@@ -59,7 +59,7 @@ export function Topology({ snapshot, group, selectedNode, onSelect }: {
   };
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="group" aria-label="Cluster topology">
+    <svg viewBox={points.length===3?'48 -20 544 418':'0 -24 640 464'} className="topology h-auto w-full" role="group" aria-label="Cluster topology">
       {/* Replication links, drawn first so nodes sit on top */}
       {leaderPoint && group
         ? snapshot.nodes.map((n, i) => {
@@ -120,11 +120,11 @@ export function Topology({ snapshot, group, selectedNode, onSelect }: {
             <circle r={NODE_R} className={cn('transition-[stroke] duration-300', n.reachable ? 'fill-surface' : 'fill-canvas', RING[visual])} strokeWidth={visual === 'leader' ? 3 : 2} strokeDasharray={visual === 'offline' || visual === 'candidate' ? '5 4' : undefined} />
             <circle r={NODE_R - 9} fill="none" className="stroke-line" strokeWidth={1} />
             <text textAnchor="middle" dominantBaseline="central" className={cn('font-mono text-[15px] font-medium', n.reachable ? 'fill-fg' : 'fill-fg-dim')}>N{n.node.id}</text>
-            <text y={NODE_R + 17} textAnchor="middle" className={cn('text-xs font-medium transition-[fill] duration-300', ROLE_TEXT[visual])}>
+            <text y={NODE_R + 24} textAnchor="middle" className={cn('text-xs font-medium transition-[fill] duration-300', ROLE_TEXT[visual])}>
               {visual === 'offline' ? 'unreachable' : visual === 'unknown' ? 'no raft status' : visual}
             </text>
-            {member ? <text y={NODE_R + 32} textAnchor="middle" className="fill-fg-dim font-mono text-[11px]">term {member.term}</text> : null}
-            {stale ? <text y={-NODE_R - 12} textAnchor="middle" className="fill-warn font-mono text-[11px]">stale leader claim</text> : null}
+            {member ? <text y={NODE_R + 45} textAnchor="middle" className="fill-fg-dim font-mono text-[11px]">term {member.term}</text> : null}
+            {stale ? <text y={-NODE_R - 12} textAnchor="middle" className="fill-warn font-mono text-[11px]">stale leader</text> : null}
           </g>
         );
       })}
