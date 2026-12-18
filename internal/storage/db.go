@@ -236,6 +236,9 @@ type Pair struct{ Key, Value string }
 // Scan returns keys in [start,end). Empty end means unbounded.
 // Cap total response payload as well as the number of pairs.
 func (db *DB) Scan(start, end string, limit int) ([]Pair, error) {
+	return db.ScanTrace(start, end, limit, nil)
+}
+func (db *DB) ScanTrace(start, end string, limit int, trace *telemetry.Trace) ([]Pair, error) {
 	if len(start) > MaxKey || len(end) > MaxKey || end != "" && end < start || limit < 1 || limit > 1000 {
 		return nil, ErrInvalid
 	}
@@ -250,7 +253,9 @@ func (db *DB) Scan(start, end string, limit int) ([]Pair, error) {
 	now := db.now().UnixNano()
 	var runs []*cursor
 	for _, t := range db.tables {
+		begin := time.Now()
 		c, err := t.seek(start)
+		trace.Timed("storage", "sstable_lookup", begin, err)
 		if err != nil {
 			return nil, err
 		}
@@ -259,7 +264,9 @@ func (db *DB) Scan(start, end string, limit int) ([]Pair, error) {
 	var nodes []*node
 	for _, m := range []*mem{db.frozen, db.active} {
 		if m != nil {
+			begin := time.Now()
 			nodes = append(nodes, m.seek(start, nil))
+			trace.Timed("storage", "memtable_lookup", begin, nil)
 		}
 	}
 	out := []Pair{}

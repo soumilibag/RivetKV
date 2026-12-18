@@ -10,6 +10,10 @@ Read the [consistency and failure limits](docs/CONSENSUS.md) before use.
 
 ## Run a three-node cluster
 
+For the dashboard's opt-in Failure Lab, use the [lab setup](docs/OBSERVABILITY.md)
+instead of the normal cluster commands. The guide covers the separate
+controller, event stream, request traces and measured benchmark JSON.
+
 From Ubuntu WSL2 with Docker Compose v2 and Docker daemon access, run
 the following in the repository root. Use sudo for Docker commands and
 the Compose make targets if required. The first build downloads Go modules.

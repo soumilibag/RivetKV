@@ -34,3 +34,18 @@ cluster-down:
 
 cluster-test: build
 	python3 scripts/cluster_test.py
+
+LAB_COMPOSE = docker compose -p rivetkv-cluster -f compose.cluster.yaml -f compose.lab.yaml
+.PHONY: lab-up lab-controller lab-down benchmark-json
+lab-up:
+	$(LAB_COMPOSE) build node1
+	$(LAB_COMPOSE) up -d --no-build --wait
+
+lab-controller:
+	RIVETKV_LAB=1 python3 -B scripts/lab.py
+
+lab-down:
+	$(LAB_COMPOSE) down
+
+benchmark-json: build
+	python3 -B scripts/benchmark.py $(BENCH_FLAGS)

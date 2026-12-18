@@ -38,8 +38,8 @@ func (l local) Mutate(ctx context.Context, _ string, k, v string, ttl time.Durat
 func (l local) Read(ctx context.Context, k string) (string, bool, error) {
 	return l.GetTrace(k, telemetry.From(ctx))
 }
-func (l local) Range(_ context.Context, start, end string, limit int) ([]storage.Pair, error) {
-	return l.Scan(start, end, limit)
+func (l local) Range(ctx context.Context, start, end string, limit int) ([]storage.Pair, error) {
+	return l.ScanTrace(start, end, limit, telemetry.From(ctx))
 }
 
 type service struct {

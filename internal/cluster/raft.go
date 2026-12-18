@@ -455,7 +455,7 @@ func (g *group) execute(ctx context.Context, q *wire.Query) *wire.Result {
 			out.Rows = []*wire.Pair{{Key: q.Start, Value: []byte(v)}}
 		}
 	} else {
-		pairs, err := g.db.Scan(string(q.Start), string(q.End), int(q.Limit))
+		pairs, err := g.db.ScanTrace(string(q.Start), string(q.End), int(q.Limit), trace)
 		if err != nil {
 			g.fail(err)
 			return retry(0)
