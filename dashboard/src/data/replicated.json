@@ -1,0 +1,117 @@
+{
+  "schema": "rivetkv.benchmark/v1",
+  "id": "966a010949403261",
+  "name": "replicated",
+  "createdAt": "2026-12-18T13:43:49.693450+00:00",
+  "environment": {
+    "os": "linux",
+    "arch": "x86_64",
+    "logicalCores": 8,
+    "memoryBytes": 3722055680,
+    "goVersion": "go1.26.8",
+    "containerized": false,
+    "gitCommit": "f679462b79117666c68fa1fc214d4bf1305e1ac4",
+    "gitDirty": true,
+    "cpuModel": "AMD Ryzen 5 7520U with Radeon Graphics"
+  },
+  "config": {
+    "mode": "replicated",
+    "nodes": 3,
+    "groups": 1,
+    "durationSeconds": 4,
+    "warmupSeconds": 1,
+    "clientConcurrency": 2,
+    "keyBytes": 16,
+    "valueBytes": 128,
+    "readFraction": 0.5,
+    "keyspaceSize": 64,
+    "distribution": "uniform",
+    "syncWrites": true,
+    "memtableBytes": 8192,
+    "cacheBytes": 16777216,
+    "bloomEnabled": true,
+    "compactAfter": 4,
+    "extra": {
+      "seed": 42,
+      "snapshotEvery": 64,
+      "scanLimit": 16,
+      "protocol": "HTTP/1.1",
+      "storageRoot": "/var/tmp"
+    }
+  },
+  "workloads": [
+    {
+      "name": "read",
+      "operation": "read",
+      "operations": 131,
+      "errors": 0,
+      "durationSeconds": 4.051235730999906,
+      "throughputOpsPerSecond": 32.335812749081185,
+      "latency": {
+        "p50Ns": 60415855,
+        "p95Ns": 75646450,
+        "p99Ns": 81111293,
+        "p999Ns": 85487205,
+        "maxNs": 85487205,
+        "meanNs": 61475397
+      }
+    },
+    {
+      "name": "write",
+      "operation": "write",
+      "operations": 128,
+      "errors": 0,
+      "durationSeconds": 4.050609302999874,
+      "throughputOpsPerSecond": 31.600184176045673,
+      "latency": {
+        "p50Ns": 61459495,
+        "p95Ns": 84494662,
+        "p99Ns": 96069456,
+        "p999Ns": 96985666,
+        "maxNs": 96985666,
+        "meanNs": 63016701
+      }
+    },
+    {
+      "name": "mixed",
+      "operation": "mixed",
+      "operations": 146,
+      "errors": 0,
+      "durationSeconds": 4.035900211999433,
+      "throughputOpsPerSecond": 36.17532454492225,
+      "latency": {
+        "p50Ns": 55108625,
+        "p95Ns": 68708634,
+        "p99Ns": 76674381,
+        "p999Ns": 76762662,
+        "maxNs": 76762662,
+        "meanNs": 55051803
+      }
+    },
+    {
+      "name": "scan",
+      "operation": "scan",
+      "operations": 146,
+      "errors": 0,
+      "durationSeconds": 4.04349194400038,
+      "throughputOpsPerSecond": 36.10740469425956,
+      "latency": {
+        "p50Ns": 53253341,
+        "p95Ns": 72113013,
+        "p99Ns": 81249449,
+        "p999Ns": 84567163,
+        "maxNs": 84567163,
+        "meanNs": 55160932
+      }
+    }
+  ],
+  "cache": {
+    "hits": 463,
+    "misses": 12
+  },
+  "bloom": {
+    "negatives": 72,
+    "positives": 171,
+    "falsePositives": 0
+  }
+}
