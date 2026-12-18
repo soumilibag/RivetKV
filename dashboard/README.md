@@ -4,19 +4,66 @@ Operations dashboard for RivetKV clusters. React, strict TypeScript, Vite,
 Tailwind CSS 4, TanStack Query, Recharts and Lucide. It reads real telemetry
 only: when the backend does not provide a value, the UI shows a dash.
 
-## Run
+## Live dashboard
 
-Requires Node.js 20 or newer and a running cluster (`make cluster-up` in the
-repository root).
+Use Node.js 22.12+ and npm. Start the normal three-voter cluster with
+`make cluster-up` at the repository root. For fault injection, use
+`make lab-up` **instead** and run `make lab-controller` in another terminal.
+See [local lab setup](../docs/OBSERVABILITY.md) for Docker requirements,
+restoration and limits. Only point the lab at a disposable test cluster.
 
 ```sh
 cd dashboard
-npm install
-npm run dev        # http://127.0.0.1:5173
-npm run typecheck
-npm run build      # typecheck, then production build into dist/
-npm run preview    # serves dist/ on 4173 with the same proxy
+npm ci
+npm run dev
 ```
+
+Open http://127.0.0.1:5173. In Key Browser, add a key and follow its
+request ID to inspect forwarding, replication and storage timings. Use
+Event Logs for server events and Overview for changes between polls.
+Storage Engine shows cumulative counters per voter.
+
+The guided experiment requires one group and three voters. It starts a
+writer, stops the leader, waits for a replacement and more acknowledged
+writes, restarts the old leader, then isolates all voters. Once it sees
+a failed write it restores the cluster and checks the original writer's
+acknowledged keys. Keep the tab open. If interrupted, use Restore before
+shutting down. Restore leaves test keys in the database.
+
+## Read-only replay
+
+No Docker or running database is needed after installing dependencies.
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+Open http://127.0.0.1:4173/#/failure-lab. The production build uses a
+three-voter recording and hash routes. Preview has no API proxies.
+Failure Lab lets you scrub between samples at presentation speed. The
+other pages show the final snapshot, retained events and selected traces.
+To replace the recording, run `make build` then
+`python3 -B scripts/capture_demo.py` from the repository root in Linux.
+The script launches fresh local processes and writes synthetic inventory
+keys to a temporary cluster. Review public files before sharing any build.
+Vite copies everything under `public/`, including ignored benchmark files.
+
+## Benchmarks
+
+The bundled results came from two short local runs at commit f679462,
+with the working tree marked dirty. Reproduce the settings on Linux
+from the repository root after `make build`.
+
+```sh
+python3 -B scripts/benchmark.py --seconds 4 --warmup 1 --keys 64 --clients 2 --mem-bytes 8192 --out bin/bench
+python3 -B scripts/benchmark.py --replicated --seconds 4 --warmup 1 --keys 64 --clients 2 --mem-bytes 8192 --out bin/bench
+```
+
+Import the result JSON files individually or together. The dev server
+also reads an optional `public/benchmarks/index.json` produced by the same
+harness. Compare hardware, flags and sample counts before drawing conclusions.
 
 ## Connecting to nodes
 
@@ -30,39 +77,9 @@ RIVETKV_NODES=1=http://127.0.0.1:8081,2=http://127.0.0.1:8082,3=http://127.0.0.1
 RIVETKV_LAB_URL=http://127.0.0.1:8090
 ```
 
-Node ids must equal each voter's `-node` value. The proxy exists only under
-`vite` and `vite preview`; to host `dist/` elsewhere, route the same `/rivet`
-paths with your reverse proxy.
-
-## Layout
-
-```
-src/api/        fetch wrapper, existing-endpoint clients, proposed adapters
-src/types/      existing API types, proposed schemas, telemetry types
-src/features/   telemetry polling and derivation, overview widgets
-src/layouts/    app shell, sidebar, top bar, navigation list
-src/pages/      route pages
-src/components/ reusable UI primitives
-```
-
-Telemetry is one cancellable poll of every node (`/health`, `/v1/cluster`,
-`/metrics`). Rates and change events are derived from consecutive snapshots and
-kept in memory for this tab only. Default interval 3 s; pausing and manual
-refresh are in the top bar. Polling stops while the tab is hidden.
-
-## Status
-
-| Phase | Scope | State |
-|---|---|---|
-| 1 | Setup, design system, shell, API client, types, API contract, Overview | Done |
-| 2 | Cluster topology, node inspector, Key Browser | Done |
-| 3 | Failure Lab, Request Explorer | Next |
-| 4 | Storage Engine, Benchmarks, Event Logs, Settings | Planned |
-| 5 | Tests, validation, polish | Planned |
-
-Pages from later phases are routable but show a "Not built yet" notice with no
-controls. Features that need backend work are specified in
-[API_CONTRACT.md](API_CONTRACT.md).
+Node IDs must equal each voter's `-node` value. Keep Vite and the
+controller on loopback. The [API contract](API_CONTRACT.md) describes
+the node and controller endpoints.
 
 ## Cluster and Key Browser notes
 
@@ -85,5 +102,5 @@ controls. Features that need backend work are specified in
   highest term and flags older claims as stale.
 - Storage tiles sum reachable nodes, so a node going down lowers the sum. Pick a
   single node in the top bar for per-node figures.
-- Latency is a mean from counters. Percentiles need the proposed benchmark or
-  tracing support.
+- Overview latency is a mean from counters. Benchmark percentiles describe
+  only the selected workload. Trace stages can overlap.

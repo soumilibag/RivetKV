@@ -8,6 +8,14 @@ Both modes support range scans, expiration, recovery and background compaction.
 network and a 48 MiB state-file ceiling per group. Designed for small experiments.
 Read the [consistency and failure limits](docs/CONSENSUS.md) before use.
 
+## Inspect a failure locally
+
+The [dashboard](dashboard/README.md) includes a recording of a real
+three-voter run. From `dashboard/`, run `npm ci`, `npm run build` and
+`npm run preview`. Open [Failure Lab](http://127.0.0.1:4173/#/failure-lab)
+to step through leader failure, a rejected read without quorum and recovery.
+For live data, start the cluster below and run `npm run dev` in `dashboard/`.
+
 ## Run a three-node cluster
 
 For the dashboard's opt-in Failure Lab, use the [lab setup](docs/OBSERVABILITY.md)

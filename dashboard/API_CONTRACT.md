@@ -1,10 +1,9 @@
 # RivetKV dashboard API contract
 
-Status legend: **EXISTING** is implemented in RivetKV v0.2.0 and was read from
-`internal/api/api.go` and `internal/cluster/router.go`. **PROPOSED** is not
-implemented; the backend agent builds it to this document, and the dashboard
-already has typed adapters in `src/api/proposed.ts` that treat `404` as
-"not implemented" and disable the matching controls.
+Section 1 describes the v0.2.0 API. Section 2 covers the subsequent
+observability and lab extensions. See [operation and limitations](../docs/OBSERVABILITY.md)
+for implementation details and retention. Older servers can return 404
+for these extensions. The dashboard reports missing data in that case.
 
 The dashboard calls everything same-origin under `/rivet`:
 `/rivet/node/{id}/...` maps to that voter's HTTP port, `/rivet/lab/...` maps to
@@ -105,9 +104,9 @@ continue, append a zero byte to the last decoded key, re-encode, and pass it as
 
 ---
 
-## 2. Proposed backend additions (PROPOSED)
+## 2. Observability and local lab extensions
 
-Error body for every proposed endpoint:
+Error body for the extension endpoints:
 
 ```json
 { "error": { "code": "lab_disabled", "message": "Human readable text" } }
