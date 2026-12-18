@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"rivetkv/internal/cluster"
 	"rivetkv/internal/storage"
+	"rivetkv/internal/telemetry"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -21,6 +22,7 @@ import (
 var b64 = base64.RawURLEncoding.Strict()
 
 type backend interface {
+	Hub() *telemetry.Hub
 	Health() error
 	Stats() map[string]uint64
 	Mutate(context.Context, string, string, string, time.Duration, bool) error
@@ -30,13 +32,12 @@ type backend interface {
 
 type local struct{ *storage.DB }
 
-func (l local) Mutate(_ context.Context, _ string, k, v string, ttl time.Duration, del bool) error {
-	if del {
-		return l.Delete(k)
-	}
-	return l.Put(k, v, ttl)
+func (l local) Mutate(ctx context.Context, _ string, k, v string, ttl time.Duration, del bool) error {
+	return l.WriteTrace(k, v, ttl, 0, del, telemetry.From(ctx))
 }
-func (l local) Read(_ context.Context, k string) (string, bool, error) { return l.Get(k) }
+func (l local) Read(ctx context.Context, k string) (string, bool, error) {
+	return l.GetTrace(k, telemetry.From(ctx))
+}
 func (l local) Range(_ context.Context, start, end string, limit int) ([]storage.Pair, error) {
 	return l.Scan(start, end, limit)
 }
@@ -62,6 +63,7 @@ func handler(db backend) http.Handler {
 	rand.Read(seed[:])
 	s := &service{db: db, prefix: fmt.Sprintf("%x-", seed)}
 	mux := http.NewServeMux()
+	db.Hub().Register(mux)
 	if node, ok := db.(*cluster.Node); ok {
 		mux.HandleFunc("GET /v1/cluster", node.Status)
 	}
@@ -94,6 +96,18 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request) {
 	if requestID == "" {
 		requestID = id
 	}
+	method, key := r.Method, r.PathValue("key")
+	if method == "HEAD" {
+		method = "GET"
+	}
+	if r.URL.Path == "/v1/scan" {
+		method = "SCAN"
+		key = r.URL.Query().Get("start")
+	}
+	ctx := telemetry.Begin(r.Context(), s.db.Hub().Node, id, method, key, r.Header.Get("Idempotency-Key"))
+	r = r.WithContext(ctx)
+	t := telemetry.From(ctx)
+	t.Add("client", "client_request", time.Time{}, "ok", nil)
 	status, data, err := s.handle(w, r, requestID)
 	if err != nil {
 		if errors.Is(err, storage.ErrInvalid) {
@@ -107,6 +121,7 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request) {
 			slog.Error("operation failed", "id", id, "error", err)
 		}
 	}
+	s.db.Hub().Finish(t, status)
 	if status >= 400 {
 		s.failed.Add(1)
 		http.Error(w, http.StatusText(status), status)

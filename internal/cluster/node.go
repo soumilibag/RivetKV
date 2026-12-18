@@ -3,11 +3,13 @@ package cluster
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"rivetkv/internal/telemetry"
 	"strings"
 	"sync"
 	"syscall"
@@ -79,6 +81,7 @@ func statePath(dir string, i uint32) string {
 	return filepath.Join(dir, fmt.Sprintf("group-%02d.raft", i))
 }
 
+func (n *Node) Hub() *telemetry.Hub { return n.cfg.Storage.Hub }
 func Start(c Config) (*Node, error) {
 	if err := c.validate(); err != nil {
 		return nil, err
@@ -90,6 +93,7 @@ func Start(c Config) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.Storage.Hub = telemetry.New(c.ID)
 	n := &Node{cfg: c, dir: d, identity: c.identity(), peers: map[uint32]wire.PeerClient{}}
 	n.ctx, n.cancel = context.WithCancel(context.Background())
 	ok := false
@@ -117,6 +121,7 @@ func Start(c Config) (*Node, error) {
 			return nil, fmt.Errorf("open group %d (check data directory and configuration): %w", i, err)
 		}
 		g := &group{s: s, path: path, voters: uint32(len(c.Peers)), viewConfig: c.Storage, threshold: c.SnapshotEvery, role: follower, gate: make(chan struct{}, 1), wake: make(chan struct{}, 1), changed: make(chan struct{}), busy: map[uint32]bool{}}
+		g.viewConfig.Group = &i
 		n.groups = append(n.groups, g)
 		if err = g.rebuild(); err != nil {
 			return nil, err
@@ -151,11 +156,13 @@ func Start(c Config) (*Node, error) {
 		g.mu.Unlock()
 		n.wg.Go(func() { n.run(g) })
 	}
+	n.Hub().Emit(nil, "node.started", "Peer listener started", nil)
 	ok = true
 	return n, nil
 }
 
 func (n *Node) Close() error {
+	n.Hub().Emit(nil, "node.stopping", "Peer listener stopping", nil)
 	n.cancel()
 	if n.srv != nil {
 		n.srv.Stop()
@@ -193,6 +200,7 @@ func (n *Node) run(g *group) {
 					}
 					g.busy[p] = true
 					req, idx := g.outbound(p)
+					sent := time.Now()
 					n.wg.Go(func() {
 						ctx, cancel := context.WithTimeout(n.ctx, 350*time.Millisecond)
 						defer cancel()
@@ -201,6 +209,9 @@ func (n *Node) run(g *group) {
 						defer g.mu.Unlock()
 						g.busy[p] = false
 						if err == nil {
+							if g.pending != nil && idx >= g.pendingIndex && req.From.Term == g.s.Term && g.role == leader && r.Ok && r.Term == g.s.Term {
+								g.pending.Add("consensus", "raft_replicate", sent, "ok", telemetry.Fields{"peer": p, "index": idx})
+							}
 							g.accept(p, req.From.Term, idx, r)
 						}
 					})
@@ -255,5 +266,10 @@ func (n *Node) Execute(ctx context.Context, q *wire.Query) (*wire.Result, error)
 	if err != nil {
 		return nil, err
 	}
-	return g.execute(ctx, q), nil
+	ctx = telemetry.Begin(ctx, n.cfg.ID, "", "", "", "")
+	t := telemetry.From(ctx)
+	t.SetGroup(q.From.Group)
+	result := g.execute(ctx, q)
+	result.TraceJson, _ = json.Marshal(t.Events)
+	return result, nil
 }

@@ -80,4 +80,5 @@ message Result {
   Code code = 1;
   repeated Pair rows = 2;
   uint32 leader = 3;
+  bytes trace_json = 4; // leader-local spans for the coordinator
 }

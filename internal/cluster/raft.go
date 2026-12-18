@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"rivetkv/internal/telemetry"
 	"sync"
 	"time"
 
@@ -23,16 +24,18 @@ const (
 )
 
 type group struct {
-	mu         sync.Mutex
-	s          *wire.State
-	voters     uint32
-	path       string
-	viewConfig storage.Config
-	db         *storage.DB
-	applied    uint64
-	seen       map[string][]byte
-	threshold  uint64
-	fault      error
+	pending      *telemetry.Trace
+	pendingIndex uint64
+	mu           sync.Mutex
+	s            *wire.State
+	voters       uint32
+	path         string
+	viewConfig   storage.Config
+	db           *storage.DB
+	applied      uint64
+	seen         map[string][]byte
+	threshold    uint64
+	fault        error
 
 	role        string
 	primary     uint32
@@ -58,9 +61,16 @@ func (g *group) signal() {
 func (g *group) reset(now time.Time) {
 	g.deadline = now.Add(450*time.Millisecond + time.Duration(rand.IntN(400))*time.Millisecond)
 }
+func (g *group) event(kind, msg string) {
+	g.viewConfig.Hub.Emit(&g.s.Group, "raft."+kind, msg, telemetry.Fields{"term": g.s.Term, "commit": g.s.Commit})
+}
 func (g *group) stepDown(term uint64) {
+	if g.role != follower {
+		g.event("role_changed", "Stepped down to follower")
+	}
 	if term > g.s.Term {
 		g.s.Term = term
+		g.event("term_changed", "Observed higher term")
 		g.s.Vote = 0
 	}
 	g.primary = 0
@@ -131,7 +141,14 @@ func (g *group) catchUp() error {
 	for g.applied < g.s.Commit {
 		m := g.s.Entries[g.applied-g.s.Base.Index].Change
 		if m != nil && g.seen[m.Id] == nil {
-			if err := g.apply(m); err != nil {
+			var trace *telemetry.Trace
+			if g.applied+1 == g.pendingIndex {
+				trace = g.pending
+			}
+			start := time.Now()
+			err := g.db.WriteTrace(string(m.Key), string(m.Value), 0, m.Expires, m.Deleted, trace)
+			trace.Timed("state_machine", "apply", start, err)
+			if err != nil {
 				return err
 			}
 			g.seen[m.Id] = digest(m)
@@ -161,6 +178,8 @@ func (g *group) campaign(now time.Time) (*wire.VoteRequest, error) {
 	g.primary = 0
 	s := g.s
 	s.Term++
+	g.event("term_changed", "Advanced local term")
+	g.event("election_started", "Candidate requested votes")
 	s.Vote = s.Node
 	g.votes = map[uint32]bool{s.Node: true}
 	g.reset(now)
@@ -220,6 +239,7 @@ func (g *group) tally(peer uint32, term uint64, r *wire.Reply) {
 	}
 	s := g.s
 	g.role = leader
+	g.event("leader_elected", "Won a majority of votes")
 	g.primary = s.Node
 	g.next = map[uint32]uint64{}
 	g.match = map[uint32]uint64{}
@@ -256,6 +276,7 @@ func (g *group) appendRPC(req *wire.AppendRequest, now time.Time) (*wire.Reply, 
 			}
 			s.Base = snap
 			s.Commit = snap.Index
+			g.event("snapshot_installed", "Accepted leader snapshot")
 			s.Entries = suffix
 			dirty = true
 		}
@@ -268,6 +289,9 @@ func (g *group) appendRPC(req *wire.AppendRequest, now time.Time) (*wire.Reply, 
 			}
 			if idx <= s.Commit {
 				return nil, g.fail(errors.New("conflict in committed prefix"))
+			}
+			if idx <= last(s) {
+				g.event("log_truncated", "Discarded conflicting suffix")
 			}
 			s.Entries = append(s.Entries[:idx-s.Base.Index-1], req.Entries[i:]...)
 			dirty = true
@@ -296,7 +320,12 @@ func (g *group) finish() error {
 	}
 	if g.s.Commit-g.s.Base.Index >= g.threshold {
 		compact(g.s)
-		return g.persist()
+		if err := g.persist(); err != nil {
+			return err
+		}
+		g.event("snapshot_taken", "Persisted committed rows")
+		g.event("log_truncated", "Removed snapshotted prefix")
+		return nil
 	}
 	return nil
 }
@@ -340,6 +369,10 @@ func (g *group) accept(p uint32, term, matched uint64, r *wire.Reply) {
 			}
 		}
 		if count > g.voters/2 {
+			if g.pending != nil && idx >= g.pendingIndex {
+				g.pending.Add("consensus", "raft_majority_ack", time.Time{}, "ok", telemetry.Fields{"votes": count})
+				g.pending.Add("consensus", "raft_commit", time.Time{}, "ok", telemetry.Fields{"index": idx, "term": s.Term})
+			}
 			s.Commit = idx
 			if g.finish() == nil {
 				g.signal()
@@ -378,11 +411,18 @@ func (g *group) execute(ctx context.Context, q *wire.Query) *wire.Result {
 	if proto.Size(s)+proto.Size(e)+256 > maxState {
 		return retry(0)
 	}
+	start := time.Now()
 	s.Entries = append(s.Entries, e)
 	idx := last(s)
-	if g.persist() != nil {
+	trace := telemetry.From(ctx)
+	if err := g.persist(); err != nil {
+		trace.Timed("consensus", "raft_append", start, err)
 		return retry(0)
 	}
+	trace.Add("consensus", "raft_append", start, "ok", telemetry.Fields{"index": idx, "term": term, "barrier": e.Change == nil})
+	g.pending = trace
+	g.pendingIndex = idx
+	defer func() { g.pending = nil; g.pendingIndex = 0 }()
 	g.signal()
 	for g.role == leader && s.Term == term && g.applied < idx {
 		ch := g.changed
@@ -406,7 +446,7 @@ func (g *group) execute(ctx context.Context, q *wire.Query) *wire.Result {
 		return out
 	}
 	if q.Limit == 0 {
-		v, found, err := g.db.Get(string(q.Start))
+		v, found, err := g.db.GetTrace(string(q.Start), trace)
 		if err != nil {
 			g.fail(err)
 			return retry(0)

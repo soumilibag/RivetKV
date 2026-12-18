@@ -3,6 +3,7 @@ package storage
 import (
 	"errors"
 	"os"
+	"rivetkv/internal/telemetry"
 	"sync"
 	"time"
 )
@@ -11,6 +12,8 @@ var ErrInvalid = errors.New("invalid key, value, TTL, range or configuration")
 var ErrClosed = errors.New("database closed")
 
 type Config struct {
+	Hub                                *telemetry.Hub
+	Group                              *uint32
 	Dir                                string
 	MemBytes, CacheBytes, CompactAfter int
 	Async, NoBloom                     bool
@@ -46,6 +49,10 @@ func Open(cfg Config) (*DB, error) {
 	dir, err := os.Open(cfg.Dir)
 	if err != nil {
 		return nil, err
+	}
+	if cfg.Hub == nil {
+		cfg.Hub = telemetry.New(1)
+		cfg.Hub.Emit(nil, "node.started", "Standalone engine started", nil)
 	}
 	db := &DB{cfg: cfg, dir: dir, active: &mem{}, now: time.Now}
 	db.cache.limit = cfg.CacheBytes
@@ -114,6 +121,7 @@ func (db *DB) rotate() error {
 	if err = old.Close(); err != nil {
 		return err
 	}
+	db.cfg.Hub.Emit(db.cfg.Group, "storage.memtable_frozen", "Memtable frozen", telemetry.Fields{"bytes": db.active.bytes})
 	db.frozen = db.active
 	db.active = &mem{}
 	db.startFlush()
@@ -121,7 +129,7 @@ func (db *DB) rotate() error {
 }
 
 func (db *DB) Put(key, value string, ttl time.Duration) error {
-	return db.write(entry{key: key, value: value}, ttl)
+	return db.WriteTrace(key, value, ttl, 0, false, nil)
 }
 
 // PutAt preserves a replicated absolute Unix nanosecond deadline on replay.
@@ -129,12 +137,17 @@ func (db *DB) PutAt(key, value string, expires int64) error {
 	if expires < 0 {
 		return ErrInvalid
 	}
-	return db.write(entry{key: key, value: value, expires: expires}, 0)
+	return db.WriteTrace(key, value, 0, expires, false, nil)
 }
-func (db *DB) Delete(key string) error { return db.write(entry{key: key, deleted: true}, 0) }
+func (db *DB) Delete(key string) error { return db.WriteTrace(key, "", 0, 0, true, nil) }
 func validKey(k string) bool           { return len(k) > 0 && len(k) <= MaxKey }
 
-func (db *DB) write(e entry, ttl time.Duration) error {
+func (db *DB) Hub() *telemetry.Hub { return db.cfg.Hub }
+func (db *DB) WriteTrace(key, value string, ttl time.Duration, expires int64, deleted bool, t *telemetry.Trace) error {
+	if expires < 0 {
+		return ErrInvalid
+	}
+	e := entry{key: key, value: value, expires: expires, deleted: deleted}
 	if !validKey(e.key) || len(e.value) > MaxValue || ttl < 0 {
 		return ErrInvalid
 	}
@@ -165,20 +178,27 @@ func (db *DB) write(e entry, ttl time.Duration) error {
 			return ErrInvalid
 		}
 	}
+	start := time.Now()
 	n, err := db.log.Write(encode(e))
+	t.Timed("storage", "wal_append", start, err)
 	db.written += int64(n)
 	if err == nil && !db.cfg.Async {
+		start = time.Now()
 		err = db.log.Sync()
+		t.Timed("storage", "wal_sync", start, err)
 	}
 	if err != nil {
 		db.fault = err
 		return err
 	}
+	start = time.Now()
 	db.active.put(e)
+	t.Timed("storage", "memtable_insert", start, nil)
 	return nil
 }
 
-func (db *DB) Get(key string) (string, bool, error) {
+func (db *DB) Get(key string) (string, bool, error) { return db.GetTrace(key, nil) }
+func (db *DB) GetTrace(key string, t *telemetry.Trace) (string, bool, error) {
 	if !validKey(key) {
 		return "", false, ErrInvalid
 	}
@@ -190,13 +210,17 @@ func (db *DB) Get(key string) (string, bool, error) {
 	if db.fault != nil {
 		return "", false, db.fault
 	}
+	start := time.Now()
 	e, ok := db.active.get(key)
 	if !ok && db.frozen != nil {
 		e, ok = db.frozen.get(key)
 	}
+	t.Add("storage", "memtable_lookup", start, "ok", telemetry.Fields{"found": ok})
 	for i := len(db.tables) - 1; !ok && i >= 0; i-- {
 		var err error
+		start = time.Now()
 		e, ok, err = db.tables[i].get(key)
+		t.Timed("storage", "sstable_lookup", start, err)
 		if err != nil {
 			return "", false, err
 		}

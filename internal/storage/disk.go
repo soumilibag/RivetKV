@@ -162,6 +162,7 @@ func (db *DB) flush(m *mem, id uint64, old []*table) error {
 	}
 	next := append(append([]*table{}, old...), fresh)
 	if compact {
+		db.cfg.Hub.Emit(db.cfg.Group, "storage.compaction_started", "Merging sorted runs", nil)
 		combined, err := db.combine(next)
 		fresh.f.Close()
 		if err != nil {
@@ -184,8 +185,10 @@ func (db *DB) flush(m *mem, id uint64, old []*table) error {
 	db.mu.Lock()
 	db.tables = next
 	db.flushes++
+	db.cfg.Hub.Emit(db.cfg.Group, "storage.flush_completed", "Sorted run published", nil)
 	if compact {
 		db.compactions++
+		db.cfg.Hub.Emit(db.cfg.Group, "storage.compaction_completed", "Merged run published", nil)
 	}
 	db.mu.Unlock()
 	if compact {

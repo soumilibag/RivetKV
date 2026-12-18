@@ -7,6 +7,7 @@ import (
 	"errors"
 	"hash/crc32"
 	"net/http"
+	"rivetkv/internal/telemetry"
 	"sort"
 	"time"
 
@@ -22,6 +23,9 @@ func shard(key []byte, count uint32) uint32 { return crc32.ChecksumIEEE(key) % c
 // Try the known leader first. A peer executes locally or returns a hint,
 // never recursively proxies. Every retry reuses the original mutation ID.
 func (n *Node) route(ctx context.Context, id uint32, q *wire.Query) ([]*wire.Pair, error) {
+	trace := telemetry.From(ctx)
+	trace.SetGroup(id)
+	trace.Add("routing", "shard_select", time.Time{}, "ok", nil)
 	ctx, cancel := context.WithTimeout(ctx, 2400*time.Millisecond)
 	defer cancel()
 	g := n.groups[id]
@@ -34,13 +38,23 @@ func (n *Node) route(ctx context.Context, id uint32, q *wire.Query) ([]*wire.Pai
 		if target == 0 {
 			target = uint32(attempt%len(n.cfg.Peers)) + 1
 		}
+		trace.Add("routing", "route", time.Time{}, "ok", telemetry.Fields{"target": target})
 		call, stop := context.WithTimeout(ctx, 650*time.Millisecond)
 		var result *wire.Result
 		var err error
 		if target == n.cfg.ID {
 			result = g.execute(call, q)
 		} else if p := n.peers[target]; p != nil {
+			sent := time.Now()
 			result, err = p.Execute(call, q)
+			outcome := "ok"
+			if err != nil || result.Code == wire.Result_RETRY {
+				outcome = "retry"
+			}
+			trace.Add("routing", "leader_forward", sent, outcome, telemetry.Fields{"target": target})
+			if result != nil {
+				trace.Merge(result.TraceJson, sent)
+			}
 		}
 		stop()
 		previous := target

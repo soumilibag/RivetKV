@@ -834,6 +834,7 @@ type Result struct {
 	Code          Result_Code            `protobuf:"varint,1,opt,name=code,proto3,enum=rivetkv.v1.Result_Code" json:"code,omitempty"`
 	Rows          []*Pair                `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
 	Leader        uint32                 `protobuf:"varint,3,opt,name=leader,proto3" json:"leader,omitempty"`
+	TraceJson     []byte                 `protobuf:"bytes,4,opt,name=trace_json,json=traceJson,proto3" json:"trace_json,omitempty"` // leader-local spans for the coordinator
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -887,6 +888,13 @@ func (x *Result) GetLeader() uint32 {
 		return x.Leader
 	}
 	return 0
+}
+
+func (x *Result) GetTraceJson() []byte {
+	if x != nil {
+		return x.TraceJson
+	}
+	return nil
 }
 
 var File_internal_wire_raft_proto protoreflect.FileDescriptor
@@ -950,11 +958,13 @@ const file_internal_wire_raft_proto_rawDesc = "" +
 	"\x05limit\x18\x05 \x01(\x05R\x05limit\".\n" +
 	"\x04Pair\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\fR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\fR\x05value\"\xa9\x01\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value\"\xc8\x01\n" +
 	"\x06Result\x12+\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x17.rivetkv.v1.Result.CodeR\x04code\x12$\n" +
 	"\x04rows\x18\x02 \x03(\v2\x10.rivetkv.v1.PairR\x04rows\x12\x16\n" +
-	"\x06leader\x18\x03 \x01(\rR\x06leader\"4\n" +
+	"\x06leader\x18\x03 \x01(\rR\x06leader\x12\x1d\n" +
+	"\n" +
+	"trace_json\x18\x04 \x01(\fR\ttraceJson\"4\n" +
 	"\x04Code\x12\x06\n" +
 	"\x02OK\x10\x00\x12\t\n" +
 	"\x05RETRY\x10\x01\x12\f\n" +
