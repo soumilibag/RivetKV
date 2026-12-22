@@ -1,0 +1,36 @@
+{
+  "environment": {
+    "os": "linux",
+    "arch": "x86_64",
+    "logicalCores": 8,
+    "memoryBytes": 3722051584,
+    "goVersion": "go1.26.8",
+    "containerized": false,
+    "gitCommit": "848291553fe046d97ec2777a44a75a6374d7dfed",
+    "gitDirty": true,
+    "cpuModel": "AMD Ryzen 5 7520U with Radeon Graphics",
+    "binarySHA256": "1dc35ed96425453aca3254c06c9716a7c1a9a55be05adb3b7a73ecfd847831b6"
+  },
+  "config": {
+    "mode": "single-node",
+    "nodes": 1,
+    "groups": 1,
+    "durationSeconds": 3,
+    "warmupSeconds": 1,
+    "keyBytes": 16,
+    "valueBytes": 128,
+    "keyspaceSize": 1024,
+    "distribution": "uniform",
+    "syncWrites": true,
+    "memtableBytes": 4194304,
+    "cacheBytes": 16777216,
+    "bloomEnabled": true,
+    "compactAfter": 4,
+    "extra": {
+      "snapshotEvery": 64,
+      "scanLimit": 16,
+      "protocol": "HTTP/1.1",
+      "storageRoot": "/var/tmp"
+    }
+  }
+}
