@@ -42,10 +42,28 @@ entry directly advances its majority commit. Earlier entries commit with it.
 
 ## Storage and replay
 
-A group file holds one protobuf State and a trailing SHA-256 digest.
-Updates write a sibling temporary file, sync, rename and sync the directory.
-State includes term, vote, commit index, group and voter identity, snapshot
-and remaining log. A group stops serving after persistence or application
+Each group has one append-only journal generation. The file starts with
+`RIVETJ01` and a full protobuf State checkpoint. Each subsequent frame
+contains an absolute retained log index followed by a protobuf State
+with the new term, vote, commit index and replacement suffix. A commit
+alone writes no entries. The retained index cannot precede the previous
+commit. Entries are immutable after proposal.
+
+Each frame stores a big-endian uint32 length and its bitwise complement,
+the payload and SHA-256 over the previous digest (initially 32 zero bytes),
+header and payload. A voter syncs the append before acknowledging it.
+A complete corrupt record or incomplete checkpoint fails startup. Recovery
+can ignore an incomplete final append under the crash model of a torn
+suffix. It rewrites the recovered state before the next durable change.
+This does not detect external truncation at a valid frame boundary or
+survive a device losing previously synced data.
+
+Snapshot changes and rotation before exceeding 96 MiB write a new generation
+to a sibling file, sync it, rename and sync the directory. Older single-State
+files with a trailing SHA-256 digest remain readable. The first update
+upgrades them atomically. Back up all stopped voters before upgrading.
+Older binaries cannot read the journal. Offline resharding reads both
+formats without repairing or migrating source files. A group stops serving after persistence or application
 failure. Never erase a voter directory and reintroduce it under its old ID.
 All replicas must retain their state across crashes.
 
@@ -79,8 +97,9 @@ record with each mutation. A hard crash can leave unused view directories.
   groups, and separate pages have separate read views. TTL depends on the
   leader's wall clock. No cross-key transactions or formal linearizability
   claim. The tests cover specific failure schedules, not every execution.
-- Each group rewrites its whole state on changes, including read barriers.
-  This prioritizes an auditable crash boundary over throughput. State is
+- Incremental appends reduce bytes written between checkpoints. Proposals
+  still size the state and persistence compares the uncheckpointed log.
+  Checkpoints serialize the full live state and receipts. Logical state is
   capped at 48 MiB per voter per group, RPCs at 64 MiB. Receipts and expired
   rows can keep growing. A near-full group can reject proposals or fail
   persistence. Use small datasets. There is no streaming snapshot transfer,

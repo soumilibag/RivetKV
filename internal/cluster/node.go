@@ -116,11 +116,11 @@ func Start(c Config) (*Node, error) {
 	}
 	for i := range c.Groups {
 		path := statePath(c.Storage.Dir, i)
-		s, err := load(path, n.identity, c.ID, i)
+		s, j, err := readJournal(path, n.identity, c.ID, i)
 		if err != nil {
 			return nil, fmt.Errorf("open group %d (check data directory and configuration): %w", i, err)
 		}
-		g := &group{s: s, path: path, voters: uint32(len(c.Peers)), viewConfig: c.Storage, threshold: c.SnapshotEvery, role: follower, gate: make(chan struct{}, 1), wake: make(chan struct{}, 1), changed: make(chan struct{}), busy: map[uint32]bool{}}
+		g := &group{journal: j, s: s, path: path, voters: uint32(len(c.Peers)), viewConfig: c.Storage, threshold: c.SnapshotEvery, role: follower, gate: make(chan struct{}, 1), wake: make(chan struct{}, 1), changed: make(chan struct{}), busy: map[uint32]bool{}}
 		g.viewConfig.Group = &i
 		n.groups = append(n.groups, g)
 		if err = g.rebuild(); err != nil {

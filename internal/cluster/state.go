@@ -5,12 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 
-	"google.golang.org/protobuf/proto"
 	"rivetkv/internal/wire"
 )
 
@@ -19,57 +16,12 @@ var errState = errors.New("invalid raft state")
 const maxState = 48 << 20
 const maxRPC = 64 << 20
 
-// The whole small-cluster state is one atomic generation. Never reply to a
-// vote or replication RPC until this returns successfully.
-func save(path string, s *wire.State) error {
-	b, err := proto.Marshal(s)
-	if err != nil {
-		return err
-	}
-	if len(b) > maxState {
-		return errors.New("raft group exceeds 48 MiB lab limit")
-	}
-	sum := sha256.Sum256(b)
-	f, err := os.OpenFile(path+".tmp", os.O_TRUNC|os.O_CREATE|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(append(b, sum[:]...))
-	if err == nil {
-		err = f.Sync()
-	}
-	if err = errors.Join(err, f.Close()); err != nil {
-		return err
-	}
-	if err = os.Rename(path+".tmp", path); err != nil {
-		return err
-	}
-	return syncDir(filepath.Dir(path))
-}
-
 func syncDir(path string) error {
 	d, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	return errors.Join(d.Sync(), d.Close())
-}
-
-func load(path, cluster string, node, group uint32) (*wire.State, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	n := len(b) - sha256.Size
-	if n < 0 || n > maxState {
-		return nil, errState
-	}
-	sum := sha256.Sum256(b[:n])
-	s := new(wire.State)
-	if !bytes.Equal(sum[:], b[n:]) || proto.Unmarshal(b[:n], s) != nil || s.Base == nil || s.Cluster != cluster || s.Node != node || s.Group != group || s.Base.Index > s.Commit || s.Commit > last(s) {
-		return nil, fmt.Errorf("%s: %w", path, errState)
-	}
-	return s, nil
 }
 
 func last(s *wire.State) uint64 { return s.Base.Index + uint64(len(s.Entries)) }

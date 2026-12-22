@@ -30,6 +30,7 @@ type group struct {
 	s            *wire.State
 	voters       uint32
 	path         string
+	journal      journal
 	viewConfig   storage.Config
 	db           *storage.DB
 	applied      uint64
@@ -159,7 +160,7 @@ func (g *group) catchUp() error {
 }
 
 func (g *group) persist() error {
-	if err := save(g.path, g.s); err != nil {
+	if err := g.journal.persist(g.path, g.s); err != nil {
 		return g.fail(err)
 	}
 	if g.applied < g.s.Base.Index {
