@@ -31,7 +31,7 @@ def summary(samples):
                 maxNs=samples[-1],meanNs=sum(samples)//len(samples))
 
 
-def run(args,root,processes):
+def run(args,root,processes, matrix=None):
     voters=3 if args.replicated else 1
     endpoints=ports(voters*2)
     peers=[f"127.0.0.1:{p}" for p in endpoints[voters:]]
@@ -151,6 +151,8 @@ def run(args,root,processes):
     weights=[]
     for i in range(args.keys):
         weights.append((weights[-1] if weights else 0)+1/(i+1))
+    if matrix is not None:
+        return matrix(measure, env, cfg)
     if args.warmup:
         measure("mixed",args.warmup)
     start=metrics()
@@ -165,6 +167,22 @@ def run(args,root,processes):
                 cache=dict(hits=delta("cache_hits"),misses=delta("cache_misses")),
                 bloom=dict(negatives=delta("bloom_negative"),positives=delta("bloom_positive"),
                            falsePositives=delta("bloom_false_positive")))
+
+
+def isolated(args, matrix=None):
+    processes=[]
+    with tempfile.TemporaryDirectory() as root:
+        try:
+            return run(args, root, processes, matrix)
+        finally:
+            for proc in processes:
+                proc.terminate()
+            for proc in processes:
+                try:
+                    proc.wait(15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
 
 
 if __name__=="__main__":
@@ -184,19 +202,7 @@ if __name__=="__main__":
             0<=a.value_bytes<=4194304 and a.seconds>0 and a.warmup>=0 and
             (a.replicated and not a.unsafe_async or not a.replicated and a.groups==1)):
         p.error("Invalid configuration")
-    processes=[]
-    with tempfile.TemporaryDirectory() as root:
-        try:
-            result=run(a,root,processes)
-        finally:
-            for proc in processes:
-                proc.terminate()
-            for proc in processes:
-                try:
-                    proc.wait(15)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait()
+    result=isolated(a)
     a.out.mkdir(exist_ok=True,parents=True)
     index=a.out/"index.json"
     catalog=json.loads(index.read_text()) if index.exists() else dict(schema="rivetkv.benchmark.index/v1",results=[])
