@@ -13,6 +13,7 @@ export default function App() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route index element={<OverviewPage />} />
+        <Route path="/overview" element={<OverviewPage />} />
         <Route path="/cluster" element={<ClusterPage />} />
         <Route path="/keys" element={<KeyBrowserPage />} />
         <Route path="/storage" element={<StoragePage />} />

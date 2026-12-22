@@ -1,8 +1,41 @@
-# RivetKV dashboard
+# RivetKV website and operations dashboard
 
 Operations dashboard for RivetKV clusters. React, strict TypeScript, Vite,
 Tailwind CSS 4, TanStack Query, Recharts and Lucide. It reads real telemetry
 only: when the backend does not provide a value, the UI shows a dash.
+
+## Website
+
+Use Node.js 22.12+ and npm. From the repository root run
+
+```sh
+cd dashboard
+npm ci
+npm run dev
+```
+
+Visit http://127.0.0.1:5173/ for the site. The default development server
+and production build use the recording. The interactive console starts at
+`/#/overview` and the experiment opens at `/#/failure-lab`. Select the
+RivetKV logo in the console to return to the landing page.
+
+The homepage uses the same capture as the demo. Its chart reads a copy
+of the [benchmark samples](../docs/measurements/samples.csv) in
+`src/site/samples.csv`. The copy keeps the site build self-contained.
+Run `npm test` from a full checkout to check it against the source data.
+
+## Vercel settings
+
+When ready to publish, import the GitHub repository as a new project
+and select the **dashboard** directory as its root. Use the Vite preset,
+`npm ci` to install, `npm run build` to build and `dist` for output.
+No environment variables, external database, Go runtime or SPA rewrites
+are needed. Leave the live proxy URLs unset. The published recording is
+public, including its sample keys, trace identifiers and metrics.
+
+After deployment check the landing page, launch the demo and reload
+`/#/failure-lab` directly in a signed-out browser. The demo should say
+**Read only** and should offer playback controls.
 
 ## Live dashboard
 
@@ -15,7 +48,7 @@ restoration and limits. Only point the lab at a disposable test cluster.
 ```sh
 cd dashboard
 npm ci
-npm run dev
+npm run dev:live
 ```
 
 Open http://127.0.0.1:5173. In Key Browser, add a key and follow its
@@ -62,7 +95,8 @@ To replace the recording, run `make build` then
 `python3 -B scripts/capture_demo.py` from the repository root in Linux.
 The script launches fresh local processes and writes synthetic inventory
 keys to a temporary cluster. Review public files before sharing any build.
-Vite copies everything under `public/`, including ignored benchmark files.
+The production build includes only `favicon.svg` and `replay.json` from
+`public/`, alongside the compiled site assets.
 
 ## Benchmarks
 
@@ -75,7 +109,7 @@ python3 -B scripts/benchmark.py --seconds 4 --warmup 1 --keys 64 --clients 2 --m
 python3 -B scripts/benchmark.py --replicated --seconds 4 --warmup 1 --keys 64 --clients 2 --mem-bytes 8192 --out bin/bench
 ```
 
-Import the result JSON files individually or together. The dev server
+Import the result JSON files individually or together. The live dashboard
 also reads an optional `public/benchmarks/index.json` produced by the same
 harness. Compare hardware, flags and sample counts before drawing conclusions.
 

@@ -24,7 +24,7 @@ const metrics = {
 type Metric = keyof typeof metrics;
 const defaults = [parseRun(single), parseRun(replicated)];
 async function indexed() {
-  if(import.meta.env.PROD)return [];
+  if (import.meta.env.PROD || import.meta.env.MODE !== 'live') return [];
   const res = await fetch('/benchmarks/index.json');
   if (res.status === 404 || res.headers.get('content-type')?.includes('html')) return [];
   const index = (await res.json()) as BenchmarkIndex;

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { recorded } from '../api/recording';
 import { Menu, RefreshCw } from 'lucide-react';
 import { Wordmark } from '../components/Logo';
@@ -37,7 +38,13 @@ export function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
       >
         <Menu className="size-4" aria-hidden="true" />
       </button>
-      <Wordmark />
+      {recorded ? (
+        <Link to="/" aria-label="RivetKV home" title="Back to website">
+          <Wordmark />
+        </Link>
+      ) : (
+        <Wordmark />
+      )}
 
       <span
         className="sm:hidden"
@@ -53,7 +60,11 @@ export function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
         <span className="truncate font-mono text-[13px] text-fg">{clusterName ?? 'unknown'}</span>
         <Badge
           tone={recorded ? 'neutral' : status.tone}
-          title={!recorded && snapshot ? `${up} of ${snapshot.nodes.length} nodes answered the last poll` : undefined}
+          title={
+            !recorded && snapshot
+              ? `${up} of ${snapshot.nodes.length} nodes answered the last poll`
+              : undefined
+          }
         >
           <StatusDot tone={recorded ? 'neutral' : status.tone} />
           {recorded ? 'Recorded run' : status.label}

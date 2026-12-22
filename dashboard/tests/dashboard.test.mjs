@@ -70,3 +70,27 @@ test('benchmark imports reject invalid measurements and unknown schemas', () => 
     assert.throws(() => parseRun(run));
   }
 });
+
+test('site benchmark snapshot matches the checked-in experiment', () => {
+  const csv = (path) => readFileSync(path, 'utf8').trim().replaceAll('\r', '');
+  const samples = csv('src/site/samples.csv');
+  assert.equal(samples, csv('../docs/measurements/samples.csv'));
+  const rows = samples
+    .split('\n')
+    .slice(1)
+    .map((line) => line.split(','));
+  assert.equal(rows.length, 120);
+  assert.equal(
+    rows.reduce((total, row) => total + Number(row[8]), 0),
+    186476,
+  );
+  assert.equal(
+    rows.reduce((total, row) => total + Number(row[9]), 0),
+    0,
+  );
+  const recovery = JSON.parse(csv('../docs/measurements/failover.jsonl').split('\n').at(-1));
+  assert.deepEqual(
+    [recovery.uniqueWrites, recovery.histories, Math.round(recovery.medianMs)],
+    [1440, 15, 679],
+  );
+});

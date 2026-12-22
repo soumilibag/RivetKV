@@ -25,7 +25,7 @@ async function capture(page, info, name) {
 }
 
 test('overview and failure timeline reflect the recording', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/#/overview');
   await expect(page.locator('.recharts-area-curve')).toBeVisible();
   await capture(page, info, 'overview');
   await page.getByRole('link', { name: 'Replay leader failure' }).click();
@@ -54,7 +54,7 @@ test('keys paginate without writes and the failed read has a trace', async ({ pa
 
 test('all mobile routes fit with local scrolling for wide tables', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/');
+  await page.goto('/#/overview');
   await expect(page.locator('.recharts-area-curve')).toBeVisible();
   for (const name of [
     'Cluster',
@@ -81,4 +81,73 @@ test('preview server exposes no live API proxy', async ({ request }) => {
     const response = await request.get(endpoint, { headers: { accept: 'application/json' } });
     expect(response.status()).toBe(404);
   }
+});
+
+test('landing replays real transitions and opens the recorded console', async ({ page }, info) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'RivetKV', exact: true })).toBeVisible();
+  await expect(page.getByText('186,476')).toBeVisible();
+  await expect(page.getByRole('img', { name: /Node 3 leader/ })).toBeVisible();
+  await capture(page, info, 'landing');
+  await page.screenshot({ path: info.outputPath('full.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Play failover' }).click();
+  await expect(page.getByRole('button', { name: 'Continuous writes' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: 'Pause replay' }).click();
+  await page.getByRole('button', { name: 'Node 3 stopped' }).click();
+  await expect(page.getByRole('img', { name: /Node 3 offline/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Node 2 elected' }).click();
+  await expect(page.getByRole('img', { name: /Node 2 leader/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Launch demo' }).last().click();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await page.getByRole('link', { name: 'RivetKV home' }).click();
+  await page.getByRole('link', { name: 'Open Failure Lab' }).click();
+  await expect(page.getByRole('button', { name: 'Play run' })).toBeVisible();
+});
+
+test('architecture follows the source trace and charts display measured medians', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Architecture' }).click();
+  await expect(page.locator('#architecture')).toBeInViewport();
+  await page.getByRole('button', { name: /Commit with a majority/ }).click();
+  await expect(page.getByText('raft_majority_ack')).toBeVisible();
+  await page.getByRole('link', { name: 'Inspect trace' }).click();
+  await expect(page.getByText('HTTP 204', { exact: true })).toBeVisible();
+  await page.goBack();
+  await page.getByRole('link', { name: 'Benchmarks' }).click();
+  await expect(page.locator('#benchmarks')).toBeInViewport();
+  await expect(page.locator('.bars')).toContainText('1,207.8 ops/s');
+  await page.getByLabel('Metric', { exact: true }).selectOption('p99 latency');
+  await expect(page.locator('.bars')).toContainText('541.08 ms');
+  await page.getByLabel('Read ratio').selectOption('0.1');
+  await expect(page.locator('.bars')).toContainText('479.81 ms');
+  await page.getByLabel('Dataset').selectOption('128');
+  await expect(page.locator('.bars')).not.toContainText('479.81 ms');
+});
+
+test('site adapts to narrow screens and tablet widths', async ({ page }, info) => {
+  await page.goto('/');
+  await expect(page.getByText('Replay failover', { exact: true })).toBeVisible();
+  for (const width of [320, 375, 768, 900, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), String(width)).toBe(width);
+    if (width === 375 || width === 900) await capture(page, info, 'home-' + width);
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.getByRole('link', { name: 'Benchmarks' }).click();
+  await expect(page.locator('#benchmarks')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Open menu' })).toBeAttached();
+});
+
+test('demo can recover from a missing recording without a backend', async ({ page }) => {
+  await page.route('**/replay.json', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.goto('/#/overview');
+  await expect(page.getByText(/Recording unavailable/)).toBeVisible({ timeout: 15000 });
+  await page.unroute('**/replay.json');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.locator('.recharts-area-curve')).toBeVisible();
 });

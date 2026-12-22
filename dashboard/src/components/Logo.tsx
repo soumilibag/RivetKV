@@ -1,16 +1,18 @@
-/**
- * RivetKV mark: a rivet driven through three storage plates, with a node at
- * each plate end. Plates use currentColor; the rivet uses the accent.
- */
 export function LogoMark({ size = 24, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-      <path d="M5 16h22M5 22h22M5 28h22" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-      <circle cx="5" cy="22" r="1.6" fill="currentColor" />
-      <circle cx="27" cy="22" r="1.6" fill="currentColor" />
-      <rect x="14.5" y="8" width="3" height="19" fill="var(--color-rivet)" />
-      <circle cx="16" cy="8" r="5" fill="var(--color-rivet)" />
-      <circle cx="14.4" cy="6.4" r="1.4" fill="#ffd3b3" />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 36 36"
+      fill="var(--color-rivet)"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M18 1 35 10 18 19 1 10Z M1 15 18 24 35 15V21L18 30 1 21Z"
+        transform="translate(0 -1) scale(1 .88)"
+      />
+      <path d="M1 22 18 31 35 22v5L18 36 1 27Z" />
     </svg>
   );
 }

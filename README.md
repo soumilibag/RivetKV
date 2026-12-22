@@ -81,7 +81,10 @@ The [dashboard](dashboard/README.md) includes a recording of a real
 three-voter run. From `dashboard/`, run `npm ci`, `npm run build` and
 `npm run preview`. Open [Failure Lab](http://127.0.0.1:4173/#/failure-lab)
 to step through leader failure, a rejected read without quorum and recovery.
-For live data, start the cluster below and run `npm run dev` in `dashboard/`.
+The [landing page](http://127.0.0.1:4173/) includes a cluster replay, an
+interactive write trace and measured benchmark comparisons. See the
+[website guide](dashboard/README.md) for local setup and Vercel settings.
+For live data, start the cluster below and run `npm run dev:live` in `dashboard/`.
 
 | [Overview](docs/media/overview.png) | [Failure Lab](docs/media/election.png) |
 |---|---|

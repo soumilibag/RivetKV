@@ -6,7 +6,7 @@ import { NODES } from '../config/nodes';
 import { parsePrometheus, toNodeMetrics } from '../utils/prometheus';
 import { base64UrlToBytes } from '../utils/base64';
 
-export const recorded = import.meta.env.PROD;
+export const recorded = import.meta.env.PROD || import.meta.env.MODE !== 'live';
 interface Capture {
   frames: {
     at: number;

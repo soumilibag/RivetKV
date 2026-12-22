@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { ServerResponse } from 'node:http';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -11,8 +12,7 @@ import { defineConfig, loadEnv, type ProxyOptions } from 'vite';
  *   /rivet/node/{id}/...  ->  RIVETKV_NODES entry for that voter id
  *   /rivet/lab/...        ->  RIVETKV_LAB_URL (proposed lab controller)
  */
-const DEFAULT_NODES =
-  '1=http://127.0.0.1:8081,2=http://127.0.0.1:8082,3=http://127.0.0.1:8083';
+const DEFAULT_NODES = '1=http://127.0.0.1:8081,2=http://127.0.0.1:8082,3=http://127.0.0.1:8083';
 const DEFAULT_LAB_URL = 'http://127.0.0.1:8090';
 
 interface NodeTarget {
@@ -28,9 +28,7 @@ function parseNodes(spec: string): NodeTarget[] {
     .map((entry) => {
       const match = /^(\d+)=(https?:\/\/[^\s,]+)$/.exec(entry);
       if (!match) {
-        throw new Error(
-          `RIVETKV_NODES: invalid entry "${entry}". Expected id=http://host:port`,
-        );
+        throw new Error(`RIVETKV_NODES: invalid entry "${entry}". Expected id=http://host:port`);
       }
       return { id: Number(match[1]), target: match[2] as string };
     });
@@ -68,7 +66,8 @@ function proxyTo(target: string, prefix: RegExp): ProxyOptions {
 
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), 'RIVETKV_');
-  const nodes = parseNodes(command === 'build' ? DEFAULT_NODES : env.RIVETKV_NODES ?? DEFAULT_NODES);
+  const live = command === 'serve' && mode === 'live';
+  const nodes = parseNodes(!live ? DEFAULT_NODES : (env.RIVETKV_NODES ?? DEFAULT_NODES));
   const labUrl = env.RIVETKV_LAB_URL ?? DEFAULT_LAB_URL;
 
   const proxy: Record<string, ProxyOptions> = {
@@ -79,7 +78,19 @@ export default defineConfig(({ mode, command }) => {
   }
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: 'public-replay-assets',
+        apply: 'build',
+        generateBundle() {
+          for (const fileName of ['favicon.svg', 'replay.json']) {
+            this.emitFile({ type: 'asset', fileName, source: readFileSync('public/' + fileName) });
+          }
+        },
+      },
+    ],
     define: {
       __RIVET_NODES__: JSON.stringify(
         nodes.map((n) => ({
@@ -89,8 +100,8 @@ export default defineConfig(({ mode, command }) => {
         })),
       ),
     },
-    server: { host: '127.0.0.1', port: 5173, proxy },
+    server: { host: '127.0.0.1', port: 5173, proxy: live ? proxy : {} },
     preview: { host: '127.0.0.1', port: 4173, proxy: {} },
-    build: { sourcemap: false, chunkSizeWarningLimit: 700 },
+    build: { copyPublicDir: false, sourcemap: false, chunkSizeWarningLimit: 700 },
   };
 });

@@ -1,3 +1,4 @@
+import { recorded } from '../api/recording';
 import {
   FlaskConical,
   Gauge,
@@ -18,7 +19,7 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { path: '/', label: 'Overview', icon: LayoutDashboard },
+  { path: recorded ? '/overview' : '/', label: 'Overview', icon: LayoutDashboard },
   { path: '/cluster', label: 'Cluster', icon: Network },
   { path: '/keys', label: 'Key Browser', icon: KeyRound },
   { path: '/storage', label: 'Storage Engine', icon: Layers },

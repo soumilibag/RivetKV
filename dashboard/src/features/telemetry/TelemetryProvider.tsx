@@ -51,6 +51,7 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   const { refreshMs } = useSettings();
   const replay = useQuery({
     queryKey: ['recording'],
+    retry: false,
     queryFn: capture,
     enabled: recorded,
     staleTime: Infinity,
