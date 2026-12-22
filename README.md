@@ -1,12 +1,55 @@
 # RivetKV
 
-A Go key-value store with a custom LSM engine and a three-voter Raft cluster.
-Run a single server or route binary keys across independent replicated shards.
-Both modes support range scans, expiration, recovery and background compaction.
+[![Verify](https://github.com/soumilibag/RivetKV/actions/workflows/ci.yml/badge.svg)](https://github.com/soumilibag/RivetKV/actions/workflows/ci.yml)
+![Go 1.26](https://img.shields.io/badge/Go-1.26-007d9c)
+![Raft](https://img.shields.io/badge/Raft-3_voters-d35416)
 
-**v0.2.0 · local cluster lab.** Fixed membership, plaintext gRPC on a private
-network and a 48 MiB state-file ceiling per group. Designed for small experiments.
-Read the [consistency and failure limits](docs/CONSENSUS.md) before use.
+RivetKV is a Go key-value database with a custom LSM storage engine and
+Raft replication. Run it on one machine to explore disk recovery, or
+start three voters to see what happens to reads and writes when a leader
+disappears.
+
+[Try the replay](#inspect-a-failure-locally) · [Start a cluster](#run-a-three-node-cluster) · [Benchmarks](docs/BENCHMARKS.md) · [Failure tests](docs/TESTING.md) · [Design limits](docs/CONSENSUS.md#guarantees-and-limits)
+
+![Recorded failover with leader replacement, loss of quorum, a rejected read and recovery](docs/media/failover.gif)
+
+*Recorded on three local processes. The clock shows elapsed time in the
+original run. Playback pauses at ten selected observations. A surviving
+voter can still report itself as leader while a read fails without quorum.*
+
+## How a request reaches disk
+
+```mermaid
+flowchart LR
+  C["CLI or dashboard"] -->|HTTP| R["Any voter"]
+  R -->|"CRC32 of key"| L["Shard leader"]
+  L --> J["Local Raft journal"]
+  L -->|gRPC| F1["Follower journal"]
+  L -->|gRPC| F2["Follower journal"]
+  J --> Q{"Majority durable?"}
+  F1 --> Q
+  F2 --> Q
+  Q -->|Yes| A["Persist commit and apply"]
+  A --> M["LSM memtable"]
+  M -->|Flush| S["SSTables and compaction"]
+  Q -->|Timeout| T["Retry with same request ID"]
+```
+
+- **Replication.** Each shard elects a leader on the same fixed voter set.
+  Votes, log edits and commit advances append to a checksummed journal.
+  Periodic checkpoints retain committed rows, retry receipts and the pending suffix.
+- **Storage.** Binary keys support range scans, expiration and deletion.
+  Skip lists buffer writes. Sparse indexes, Bloom filters and a block cache
+  reduce disk reads. Standalone mode recovers from its WAL. Cluster mode
+  rebuilds each local LSM view from durable Raft state.
+- **Observability.** Inspect request timelines, storage counters, server events
+  and group membership in the [dashboard](dashboard/README.md). The optional
+  Failure Lab controls a dedicated local Docker project.
+
+**Scope.** This is a local experiment with fixed membership, plaintext peer
+RPCs and a 48 MiB logical state limit per voter per group. Reads commit
+barriers and require a majority. Cross-shard scans have no global snapshot.
+Back up stopped voters before the [one-way journal upgrade](docs/CONSENSUS.md#storage-and-replay).
 
 ## Inspect a failure locally
 
