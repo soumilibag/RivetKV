@@ -36,7 +36,7 @@ cluster-test: build
 	python3 scripts/cluster_test.py
 
 LAB_COMPOSE = docker compose -p rivetkv-cluster -f compose.cluster.yaml -f compose.lab.yaml
-.PHONY: lab-up lab-controller lab-down benchmark-json
+.PHONY: lab-up lab-controller lab-down benchmark-json raft-stress benchmark-matrix
 lab-up:
 	$(LAB_COMPOSE) build node1
 	$(LAB_COMPOSE) up -d --no-build --wait
@@ -46,6 +46,13 @@ lab-controller:
 
 lab-down:
 	$(LAB_COMPOSE) down
+
+raft-stress: build
+	python3 -B scripts/test_history.py
+	python3 -B scripts/raft_stress.py $(STRESS_FLAGS)
+
+benchmark-matrix: build
+	python3 -B scripts/benchmark_matrix.py $(BENCH_FLAGS)
 
 benchmark-json: build
 	python3 -B scripts/benchmark.py $(BENCH_FLAGS)

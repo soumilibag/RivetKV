@@ -39,6 +39,55 @@ This does not test a power cut or guarantee a kill at a particular I/O step.
 | TestLimitsAcrossRestart | Maximum binary key and value, empty value, scan byte budget and continuation |
 | TestCloseWithWriters | Wake blocked writers on shutdown and preserve completed writes |
 
+## Repeated leader loss and consistency checking
+
+Build in Linux using Go 1.26 and Python 3.10 or later. The harness launches
+three private voters with a new directory, one Raft group and a snapshot
+threshold of eight. Use a fresh output filename for each run.
+
+```sh
+TMPDIR=/var/tmp make raft-stress STRESS_FLAGS="--cycles 15 --batch 32 --seed 421 --out bin/history.jsonl"
+python3 -B scripts/raft_stress.py --verify bin/history.jsonl
+```
+
+Three writers issue disjoint PUTs while three other clients race on one
+fresh key. After a seeded 0–40 ms delay the harness sends SIGKILL to the
+elected leader. It alternates restarting that voter immediately after observing
+a replacement and leaving it down through the write batch. Ambiguous
+transport errors and HTTP 503 responses retry across voters with the same
+mutation ID. A failure to obtain a definitive result aborts the test.
+
+1. **Client histories.** For each fresh key the checker considers every
+   legal ordering of nine concurrent client operations and one final GET.
+   An operation that finishes before another starts must precede it. A GET
+   must match the latest PUT or return missing after DELETE. Memoization
+   merges identical search states. A retried operation spans the first
+   invocation through the successful response. Samples use a single
+   monotonic client clock. This is a bounded, single-key check. It excludes
+   TTL, scans, individual ambiguous attempts and cross-key transactions.
+2. **Acknowledged keys.** After every cycle a paginated scan checks all
+   expected keys, values, order and absence of extras. After a simultaneous
+   crash and restart of the three processes, the harness repeats the scan.
+   Finally an offline reshard verifies matching committed snapshots and
+   receipts from the three locked source directories before copying.
+3. **Evidence.** Each JSONL row records client intervals in nanoseconds,
+   method and base64url value (null for missing or deletion), plus election
+   observations and cumulative counts. The last row records completion.
+   `--verify` reruns the model and checks counters. Reproducing the disk
+   checks requires a new run. The reported interval includes process
+   shutdown and polling up to the first leader self-report. It does not
+   measure how long a client waited for a successful mutation.
+
+## Journal recovery
+
+Run `go test -run 'Journal|Legacy' -v ./internal/cluster` for truncation,
+corruption, vote retention, log suffix replacement, migration, snapshot
+installation and the bounded append regression. Fuzz the parser separately.
+
+```sh
+go test -run '^$' -fuzz FuzzJournalRecovery -fuzztime 15s -parallel 2 ./internal/cluster
+```
+
 ## Remaining limits
 
 - Process-exit tests cannot establish power-loss safety. Durability assumes
