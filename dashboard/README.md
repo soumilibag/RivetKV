@@ -40,6 +40,20 @@ npm run build
 npm run preview
 ```
 
+For browser regression tests, stop the preview or leave it on 4173.
+The test runner starts its own preview on port 4299. Run these after building.
+
+```sh
+npx playwright install chromium --only-shell
+npm run test:browser
+```
+
+These tests inspect the recorded election, failed read, key pagination,
+mobile layout and live API isolation. The overview and election screenshots
+are written under `test-results/`. Run `python scripts/replay_gif.py` at
+the repository root with Pillow and DejaVu Sans installed to regenerate
+the README animation from the same captured milestones.
+
 Open http://127.0.0.1:4173/#/failure-lab. The production build uses a
 three-voter recording and hash routes. Preview has no API proxies.
 Failure Lab lets you scrub between samples at presentation speed. The

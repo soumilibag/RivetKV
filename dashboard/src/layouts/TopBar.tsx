@@ -42,22 +42,22 @@ export function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
       <span
         className="sm:hidden"
         role="status"
-        aria-label={`Connection: ${status.label}`}
-        title={status.label}
+        aria-label={recorded ? 'Recorded run' : `Connection: ${status.label}`}
+        title={recorded ? 'Recorded run' : status.label}
       >
-        <StatusDot tone={status.tone} />
+        <StatusDot tone={recorded ? 'neutral' : status.tone} />
       </span>
       <div className="hidden h-5 w-px bg-line-strong sm:block" />
       <div className="hidden min-w-0 items-center gap-2 sm:flex">
         <span className="text-xs text-fg-dim">Cluster</span>
         <span className="truncate font-mono text-[13px] text-fg">{clusterName ?? 'unknown'}</span>
         <Badge
-          tone={status.tone}
-          title={snapshot ? `${up} of ${snapshot.nodes.length} nodes answered the last poll` : undefined}
+          tone={recorded ? 'neutral' : status.tone}
+          title={!recorded && snapshot ? `${up} of ${snapshot.nodes.length} nodes answered the last poll` : undefined}
         >
-          <StatusDot tone={status.tone} />
+          <StatusDot tone={recorded ? 'neutral' : status.tone} />
           {recorded ? 'Recorded run' : status.label}
-          {snapshot ? ` ${up}/${snapshot.nodes.length}` : ''}
+          {!recorded && snapshot ? ` ${up}/${snapshot.nodes.length}` : ''}
         </Badge>
       </div>
 

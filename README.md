@@ -59,6 +59,10 @@ three-voter run. From `dashboard/`, run `npm ci`, `npm run build` and
 to step through leader failure, a rejected read without quorum and recovery.
 For live data, start the cluster below and run `npm run dev` in `dashboard/`.
 
+| [Overview](docs/media/overview.png) | [Failure Lab](docs/media/election.png) |
+|---|---|
+| ![Recorded cluster throughput and voter health](docs/media/overview.png) | ![Node 2 leads after node 3 stops](docs/media/election.png) |
+
 ## Run a three-node cluster
 
 For the dashboard's opt-in Failure Lab, use the [lab setup](docs/OBSERVABILITY.md)
