@@ -41,6 +41,15 @@ This does not test a power cut or guarantee a kill at a particular I/O step.
 
 ## Repeated leader loss and consistency checking
 
+The [saved 15-cycle run](measurements/failover.jsonl) used the journal
+with restart sync and same-term vote validation (`c0e06f5`) and the harness
+in `c457b45`. The run completed 1,440 acknowledged unique-key writes and
+15 ten-operation shared-key histories with 475 extra attempts across both
+types of traffic. Median and maximum observed leader replacement intervals
+were 679.24 ms and 1,336.78 ms. All scan comparisons and the final offline
+agreement check passed. To replay the history checks from the repository root,
+run `python3 -B scripts/raft_stress.py --verify docs/measurements/failover.jsonl`.
+
 Build in Linux using Go 1.26 and Python 3.10 or later. The harness launches
 three private voters with a new directory, one Raft group and a snapshot
 threshold of eight. Use a fresh output filename for each run.
@@ -66,8 +75,8 @@ mutation ID. A failure to obtain a definitive result aborts the test.
    monotonic client clock. This is a bounded, single-key check. It excludes
    TTL, scans, individual ambiguous attempts and cross-key transactions.
 2. **Acknowledged keys.** After every cycle a paginated scan checks all
-   expected keys, values, order and absence of extras. After a simultaneous
-   crash and restart of the three processes, the harness repeats the scan.
+   expected keys, values, order and absence of extras. After killing all three
+   processes and restarting them, the harness repeats the scan.
    Finally an offline reshard verifies matching committed snapshots and
    receipts from the three locked source directories before copying.
 3. **Evidence.** Each JSONL row records client intervals in nanoseconds,

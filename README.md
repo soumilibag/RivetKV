@@ -17,6 +17,30 @@ disappears.
 original run. Playback pauses at ten selected observations. A surviving
 voter can still report itself as leader while a read fails without quorum.*
 
+## Local measurements
+
+**15 leader crashes under concurrent traffic.** Six clients exercised a
+three-voter group. All **1,440 unique acknowledged writes** matched after
+a full restart. The harness also checked 15 single-key histories and
+compared the stopped replicas. It retried 475 times. The median interval
+from initiating SIGKILL to observing another leader was **679 ms**.
+[Inspect the test and its limits](docs/TESTING.md#repeated-leader-loss-and-consistency-checking)
+· [Recorded histories](docs/measurements/failover.jsonl)
+
+The [HTTP benchmark](docs/BENCHMARKS.md) recorded 186,476 timed requests
+across 120 workload windows with no HTTP errors. These are medians of
+three short runs at 1,024 keys, 128-byte values and 90% GETs on one WSL2 host.
+
+| Clients | Standalone ops/s | Three voters ops/s | Three voters p99 |
+|---:|---:|---:|---:|
+| 1 | 1,207.8 | 63.4 | 28.66 ms |
+| 8 | 1,726.5 | 76.0 | 129.68 ms |
+| 32 | 2,015.2 | 68.6 | 541.08 ms |
+
+The replicated path serializes proposals within a shard, including read
+barriers. More concurrent clients mostly increased queueing in this test.
+[Full matrix](docs/measurements/results.md) · [Raw timings](docs/measurements/samples.csv)
+
 ## How a request reaches disk
 
 ```mermaid

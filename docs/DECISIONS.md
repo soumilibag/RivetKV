@@ -28,9 +28,22 @@ unverified. This is an initial screen, not a trademark or namespace guarantee.
   explores availability and reconciliation. [DynamoDB partitioning](https://docs.aws.amazon.com/us_en/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html)
   distributes partition keys by hash. For ordered scans, investigate ranges
   with one replicated log per range as in [CockroachDB](https://www.cockroachlabs.com/pdf/cockroachdb-the-resilient-geo-distributed-sql-database-sigmod-2020.pdf).
-- For the next milestone, test a [Raft](https://raft.github.io/raft.pdf)
-  state machine under deterministic schedules before wiring up gRPC.
-  Compare against [etcd Raft](https://go.etcd.io/etcd/raft/v3).
-  Consensus orders commands across replicas. The engine WAL recovers local
-  mutations. If keeping both, persist the applied index with each mutation
-  and use absolute expirations so replay cannot extend TTLs.
+- [Raft](https://raft.github.io/raft.pdf) provides a single command order
+  per group. [Scheduled delivery tests](../internal/cluster/simulation_test.go)
+  exercise loss, duplication and reordering. The cluster rebuilds its
+  disposable LSM view from the committed log and snapshot. Absolute
+  expirations keep restarts from extending TTLs.
+
+## Why the Raft journal uses suffix edits
+
+An ordinary append used to rewrite the group's entire state. Persisting the
+new commit index repeated that work. The [journal](../internal/cluster/journal.go)
+keeps hard state and log edits together in one synced record, including
+a retained index so a follower can discard and replace an uncommitted suffix
+in the same operation. Separate vote and log files would require coordinating
+their crash boundaries. Keeping a single generation also lets the existing
+offline migration tool check identities without a second manifest.
+
+This design still rewrites checkpoints, keeps receipts indefinitely and
+syncs read barriers. See [measured costs](BENCHMARKS.md) and the
+[recovery model](CONSENSUS.md#storage-and-replay).
