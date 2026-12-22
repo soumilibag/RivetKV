@@ -66,7 +66,7 @@ func (j *journal) persist(path string, s *wire.State) error {
 	if proto.Size(s) > maxState {
 		return errors.New("raft group exceeds 48 MiB lab limit")
 	}
-	if j.base != nil && (s.Term < j.term || s.Commit < j.commit) {
+	if j.base != nil && (s.Term < j.term || s.Commit < j.commit || (s.Term == j.term && j.vote != 0 && s.Vote != j.vote)) {
 		return errState
 	}
 	if j.base != s.Base {
@@ -153,6 +153,27 @@ func load(path, cluster string, node, group uint32) (*wire.State, error) {
 	return s, err
 }
 
+// A SIGKILL can leave a complete write in the kernel cache before fsync,
+// or a visible rename before the parent directory is synced. Seal both
+// before this voter can acknowledge a matching prefix without writing.
+func openJournal(path, cluster string, node, group uint32) (*wire.State, journal, error) {
+	s, j, err := readJournal(path, cluster, node, group)
+	if err != nil {
+		return nil, journal{}, err
+	}
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return nil, journal{}, err
+	}
+	if err = errors.Join(f.Sync(), f.Close()); err != nil {
+		return nil, journal{}, err
+	}
+	if err = syncDir(filepath.Dir(path)); err != nil {
+		return nil, journal{}, err
+	}
+	return s, j, nil
+}
+
 func readJournal(path, cluster string, node, group uint32) (*wire.State, journal, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -230,7 +251,7 @@ func applyDelta(s *wire.State, p []byte) bool {
 	}
 	keep := binary.BigEndian.Uint64(p)
 	d := new(wire.State)
-	if proto.Unmarshal(p[8:], d) != nil || d.Base != nil || d.Cluster != "" || d.Node != 0 || d.Group != 0 || keep < s.Commit || keep > last(s) || d.Term < s.Term || d.Commit < s.Commit || d.Commit > keep+uint64(len(d.Entries)) {
+	if proto.Unmarshal(p[8:], d) != nil || d.Base != nil || d.Cluster != "" || d.Node != 0 || d.Group != 0 || keep < s.Commit || keep > last(s) || d.Term < s.Term || (d.Term == s.Term && s.Vote != 0 && d.Vote != s.Vote) || d.Commit < s.Commit || d.Commit > keep+uint64(len(d.Entries)) {
 		return false
 	}
 	s.Term, s.Vote, s.Commit = d.Term, d.Vote, d.Commit

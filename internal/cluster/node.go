@@ -116,7 +116,7 @@ func Start(c Config) (*Node, error) {
 	}
 	for i := range c.Groups {
 		path := statePath(c.Storage.Dir, i)
-		s, j, err := readJournal(path, n.identity, c.ID, i)
+		s, j, err := openJournal(path, n.identity, c.ID, i)
 		if err != nil {
 			return nil, fmt.Errorf("open group %d (check data directory and configuration): %w", i, err)
 		}

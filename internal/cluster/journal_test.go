@@ -62,7 +62,7 @@ func TestJournalCutAndRestart(t *testing.T) {
 	if err := os.Truncate(path, int64(len(complete)-1)); err != nil {
 		t.Fatal(err)
 	}
-	r, j, err := readJournal(path, "lab", 2, 0)
+	r, j, err := openJournal(path, "lab", 2, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,4 +193,71 @@ func TestJournalBoundedWrite(t *testing.T) {
 	if growth <= 0 || growth > 256 {
 		t.Fatal(growth)
 	}
+}
+
+func TestJournalCheckpointInstallAndVoteSafety(t *testing.T) {
+	p := t.TempDir() + "/raft"
+	s := journalSeed()
+	if err := save(p, s); err != nil {
+		t.Fatal(err)
+	}
+	s, j, err := openJournal(p, "lab", 2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Even a well-framed delta may not replace a vote in the same term.
+	s.Vote = 3
+	if !errors.Is(j.persist(p, s), errState) {
+		t.Fatal("double vote accepted")
+	}
+	s.Vote = 2
+	bad := &wire.State{Term: s.Term, Vote: 3, Commit: s.Commit}
+	payload, err := proto.MarshalOptions{}.MarshalAppend(binary.BigEndian.AppendUint64(nil, s.Commit), bad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := frame(j.digest, payload)
+	if _, _, err = decodeJournal(append(journalBytes(t, p), b...)); !errors.Is(err, errState) {
+		t.Fatal("replayed double vote")
+	}
+
+	s.Base = &wire.Snapshot{Index: 100, Term: 4, Rows: []*wire.Mutation{{Key: []byte("k"), Value: []byte("v")}}}
+	s.Term, s.Commit, s.Vote = 5, 100, 0
+	s.Entries = []*wire.Entry{{Term: 5}}
+	if err = j.persist(p, s); err != nil {
+		t.Fatal(err)
+	}
+	// An interrupted subsequent rotation leaves a temporary file behind.
+	if err = os.WriteFile(p+".tmp", []byte("partial"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	disk, _, err := openJournal(p, "lab", 2, 0)
+	if err != nil || !proto.Equal(s, disk) {
+		t.Fatal(disk, err)
+	}
+}
+
+func FuzzJournalRecovery(f *testing.F) {
+	b, err := proto.Marshal(journalSeed())
+	if err != nil {
+		f.Fatal(err)
+	}
+	initial, prev := frame([32]byte{}, b)
+	first := append([]byte(journalMagic), initial...)
+	f.Add(first)
+	payload, err := proto.MarshalOptions{}.MarshalAppend(binary.BigEndian.AppendUint64(nil, 5), &wire.State{Term: 2, Commit: 5})
+	if err != nil {
+		f.Fatal(err)
+	}
+	delta, _ := frame(prev, payload)
+	f.Add(append(first, delta...))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		s, j, err := decodeJournal(data)
+		if err != nil {
+			return
+		}
+		if j.size > 0 && (s.Base == nil || s.Base.Index > s.Commit || s.Commit > last(s) || j.size != int64(len(data))) {
+			t.Fatal("invalid recovery")
+		}
+	})
 }

@@ -52,6 +52,8 @@ commit. Entries are immutable after proposal.
 Each frame stores a big-endian uint32 length and its bitwise complement,
 the payload and SHA-256 over the previous digest (initially 32 zero bytes),
 header and payload. A voter syncs the append before acknowledging it.
+Startup syncs the validated file and its directory before accepting RPCs
+in case the prior process exited between a write or rename and its sync.
 A complete corrupt record or incomplete checkpoint fails startup. Recovery
 can ignore an incomplete final append under the crash model of a torn
 suffix. It rewrites the recovered state before the next durable change.
@@ -63,8 +65,8 @@ to a sibling file, sync it, rename and sync the directory. Older single-State
 files with a trailing SHA-256 digest remain readable. The first update
 upgrades them atomically. Back up all stopped voters before upgrading.
 Older binaries cannot read the journal. Offline resharding reads both
-formats without repairing or migrating source files. A group stops serving after persistence or application
-failure. Never erase a voter directory and reintroduce it under its old ID.
+formats without repairing or migrating source files.
+A group stops serving after persistence or application failure. Never erase a voter directory and reintroduce it under its old ID.
 All replicas must retain their state across crashes.
 
 At the snapshot threshold, fold committed entries into sorted rows and
