@@ -22,16 +22,16 @@ func TestLiveReplicas(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Keep the socket bound until gRPC takes over. Closing and rebinding
+		// lets another process claim the port while the nodes initialize.
+		t.Cleanup(func() { _ = l.Close() })
 		listeners = append(listeners, l)
 		peers = append(peers, l.Addr().String())
-	}
-	for _, l := range listeners {
-		l.Close()
 	}
 	nodes := make([]*Node, 3)
 	for i, p := range peers {
 		cfg := Config{ID: uint32(i + 1), Name: "race", Peers: peers, Listen: p, Groups: 2, SnapshotEvery: 6, Storage: storage.DefaultConfig(t.TempDir())}
-		n, err := Start(cfg)
+		n, err := startWithListener(cfg, listeners[i])
 		if err != nil {
 			t.Fatal(err)
 		}

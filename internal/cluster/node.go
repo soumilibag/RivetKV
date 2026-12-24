@@ -83,6 +83,12 @@ func statePath(dir string, i uint32) string {
 
 func (n *Node) Hub() *telemetry.Hub { return n.cfg.Storage.Hub }
 func Start(c Config) (*Node, error) {
+	return startWithListener(c, nil)
+}
+
+// A pre-bound listener lets peers exchange addresses without releasing their ports.
+// The caller retains ownership on startup failure.
+func startWithListener(c Config, ln net.Listener) (*Node, error) {
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
@@ -139,9 +145,11 @@ func Start(c Config) (*Node, error) {
 		n.conns = append(n.conns, conn)
 		n.peers[id] = wire.NewPeerClient(conn)
 	}
-	ln, err := net.Listen("tcp", c.Listen)
-	if err != nil {
-		return nil, err
+	if ln == nil {
+		ln, err = net.Listen("tcp", c.Listen)
+		if err != nil {
+			return nil, err
+		}
 	}
 	n.srv = grpc.NewServer(grpc.MaxRecvMsgSize(maxRPC), grpc.MaxSendMsgSize(maxRPC))
 	wire.RegisterPeerServer(n.srv, n)
